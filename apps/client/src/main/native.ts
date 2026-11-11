@@ -10,6 +10,8 @@ export interface NativeAddon {
   windowProcessId(hwnd: number): number;
   isKeyDown(vk: number): boolean;
   keyName(vk: number): string;
+  /** Missing in addons built before it was added. */
+  trimWorkingSet?: (pid: number) => boolean;
 }
 
 // Packaged builds ship the addon as an extra resource; dev loads it from the workspace.

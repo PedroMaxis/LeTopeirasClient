@@ -10,6 +10,7 @@ import { registerDiagnostics, startCrashReporter } from './diagnostics';
 import { configurePermissions } from './permissions';
 import { assertTrustedSender, rendererDevUrl, rendererFile } from './renderer';
 import { registerImageSave } from './image-save';
+import { registerMemoryTrim } from './memory-trim';
 import { registerParsec } from './parsec';
 import { registerPushToTalk } from './push-to-talk';
 import { registerScreenCapture } from './screen-capture';
@@ -25,6 +26,9 @@ import { attachZoom } from './zoom';
 
 // Remote voices must play as soon as they arrive, without waiting for a click.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// A page hidden for 5 min would run chained timers once a minute; in the tray that would
+// delay the gateway's reconnect. Plain background throttling (once a second) still applies.
+app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling');
 
 startCrashReporter();
 
@@ -120,8 +124,8 @@ function createMainWindow(): BrowserWindow {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
-      // Voice and screen share must keep running while the window is hidden or minimized.
-      backgroundThrottling: false,
+      // Turned off while in a voice room (voice-controls.ts, from the renderer's tray state).
+      backgroundThrottling: true,
     },
   });
 
@@ -195,6 +199,7 @@ if (!app.requestSingleInstanceLock()) {
     registerParsec();
     registerIpc(() => mainWindow);
     mainWindow = createMainWindow();
+    registerMemoryTrim(mainWindow);
     createTray(mainWindow, () => app.quit());
     registerUpdater(() => mainWindow);
   });

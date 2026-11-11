@@ -16,7 +16,7 @@ function errorText(value: unknown): string {
   return value instanceof Error ? `${value.name}: ${value.message}` : String(value);
 }
 
-/** Uncaught errors and device changes (unplugging a headset, an app closing a virtual device). */
+/** Uncaught errors. */
 export function watchRendererEvents(): void {
   logEvent('renderer.start');
   window.addEventListener('error', (e) =>
@@ -25,7 +25,17 @@ export function watchRendererEvents(): void {
   window.addEventListener('unhandledrejection', (e) =>
     logEvent('renderer.rejection', { reason: errorText(e.reason) }),
   );
-  navigator.mediaDevices.addEventListener('devicechange', () => logEvent('renderer.devices'));
+}
+
+/**
+ * Logs device changes (unplugging a headset, an app closing a virtual device) until the
+ * returned function is called. Only while in a voice room: a `devicechange` listener makes
+ * Chromium watch devices, which keeps its video capture process (~35 MB) alive.
+ */
+export function logDeviceChanges(): () => void {
+  const onChange = () => logEvent('renderer.devices');
+  navigator.mediaDevices.addEventListener('devicechange', onChange);
+  return () => navigator.mediaDevices.removeEventListener('devicechange', onChange);
 }
 
 /**

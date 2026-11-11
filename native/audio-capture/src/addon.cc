@@ -358,11 +358,29 @@ Napi::Value KeyName(const Napi::CallbackInfo& info) {
   return Napi::String::New(env, reinterpret_cast<const char16_t*>(name), length);
 }
 
+// JS: trimWorkingSet(pid) -> boolean
+// Hands the process's pages back to the OS (same as EmptyWorkingSet). They stay committed and
+// come back on the next touch, so it's for an app idling in the tray, never during a call.
+Napi::Value TrimWorkingSet(const Napi::CallbackInfo& info) {
+  Napi::Env env = info.Env();
+  if (info.Length() < 1 || !info[0].IsNumber()) {
+    Napi::TypeError::New(env, "Expected a process id").ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  DWORD pid = info[0].As<Napi::Number>().Uint32Value();
+  HANDLE process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!process) return Napi::Boolean::New(env, false);
+  BOOL ok = SetProcessWorkingSetSize(process, static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
+  CloseHandle(process);
+  return Napi::Boolean::New(env, ok != FALSE);
+}
+
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("AudioCapture", AudioCapture::Init(env));
   exports.Set("windowProcessId", Napi::Function::New(env, WindowProcessId));
   exports.Set("isKeyDown", Napi::Function::New(env, IsKeyDown));
   exports.Set("keyName", Napi::Function::New(env, KeyName));
+  exports.Set("trimWorkingSet", Napi::Function::New(env, TrimWorkingSet));
   exports.Set("sampleRate", Napi::Number::New(env, kSampleRate));
   exports.Set("channels", Napi::Number::New(env, kChannels));
   exports.Set("blockFrames", Napi::Number::New(env, kBlockFrames));

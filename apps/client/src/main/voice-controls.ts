@@ -2,6 +2,7 @@ import { app, ipcMain, type WebContents } from 'electron';
 import { z } from 'zod';
 import { IpcChannel, type Keybind, type VoiceAction } from '../shared/ipc';
 import { cancelRecording, comboName, heldModifiers, POLL_MS, recordKey } from './keys';
+import { setMemoryTrimInVoice } from './memory-trim';
 import { loadNativeAddon } from './native';
 import { assertTrustedSender } from './renderer';
 import { updateTrayDoNotDisturb, updateTrayVoice } from './tray';
@@ -75,7 +76,12 @@ export function registerVoiceControls(): void {
 
   ipcMain.handle(IpcChannel.TrayVoiceState, (event, rawState: unknown) => {
     assertTrustedSender(event);
-    updateTrayVoice(trayStateSchema.parse(rawState));
+    const state = trayStateSchema.parse(rawState);
+    updateTrayVoice(state);
+    // Voice and screen share must keep running while the window is hidden or minimized.
+    // Outside a room the page may throttle, so a window in the tray drops its frames.
+    event.sender.setBackgroundThrottling(!state.inVoice);
+    setMemoryTrimInVoice(state.inVoice);
   });
 
   ipcMain.handle(IpcChannel.TrayDoNotDisturb, (event, on: unknown) => {

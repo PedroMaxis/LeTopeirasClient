@@ -17,7 +17,7 @@ import type { KeybindBinding } from '../../../shared/ipc';
 import { errorMessage, type Api } from '../lib/api';
 import { levelFromDb, MicProcessor, rms, startMicMeter, toDb, type MicOptions } from '../lib/audio';
 import { duckTarget } from '../lib/ducking';
-import { logEvent, watchShareStats } from '../lib/diagnostics';
+import { logDeviceChanges, logEvent, watchShareStats } from '../lib/diagnostics';
 import { NOISE_SAMPLE_RATE } from '../lib/noise';
 import {
   applyShareMode,
@@ -179,6 +179,7 @@ export class VoiceClient {
   /** Push-to-talk key state from main; kept here so a new mic processor starts in sync. */
   private pttDown = false;
   private joinSeq = 0;
+  private stopDeviceLog: (() => void) | null = null;
 
   constructor(
     private readonly api: Api,
@@ -275,6 +276,7 @@ export class VoiceClient {
     await this.leave();
     const seq = ++this.joinSeq;
     this.store.set({ channelId, status: attempt ? 'reconnecting' : 'connecting' });
+    this.stopDeviceLog ??= logDeviceChanges();
 
     const room = new Room(roomOptions(settings.get()));
     try {
@@ -620,6 +622,8 @@ export class VoiceClient {
   }
 
   private reset(): void {
+    this.stopDeviceLog?.();
+    this.stopDeviceLog = null;
     clearInterval(this.speakingTimer);
     this.lastLoud.clear();
     this.closeLocalLevel();
