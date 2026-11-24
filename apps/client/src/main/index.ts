@@ -26,9 +26,19 @@ import { attachZoom } from './zoom';
 
 // Remote voices must play as soon as they arrive, without waiting for a click.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-// A page hidden for 5 min would run chained timers once a minute; in the tray that would
-// delay the gateway's reconnect. Plain background throttling (once a second) still applies.
-app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling');
+app.commandLine.appendSwitch(
+  'disable-features',
+  [
+    // A page hidden for 5 min would run chained timers once a minute; in the tray that would
+    // delay the gateway's reconnect. Plain background throttling (once a second) still applies.
+    'IntensiveWakeUpThrottling',
+    // The renderer crashes while sharing with the hardware H.265 encoder: a frame dropped by its
+    // rate control is reported ahead of frames still being encoded, which loses their timestamps,
+    // and the next dropped frame then dereferences an empty one (Chromium 152,
+    // RTCVideoEncoder::Impl::BitstreamBufferReady). WebRTC still drops frames before encoding.
+    'WebRTCHardwareVideoEncoderFrameDrop',
+  ].join(','),
+);
 
 startCrashReporter();
 
