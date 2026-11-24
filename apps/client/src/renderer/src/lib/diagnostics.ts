@@ -6,7 +6,7 @@ import { BitrateMeter, readOutboundVideo } from './stats';
 
 const SHARE_SAMPLE_MS = 10_000;
 /** Encoder stats are logged on every change, and at least this often while sharing. */
-const SHARE_HEARTBEAT_MS = 60_000;
+const SHARE_HEARTBEAT_MS = 30_000;
 
 export function logEvent(event: string, data?: Record<string, unknown>): void {
   void window.api.logEvent(event, data).catch(() => undefined);
@@ -55,12 +55,17 @@ export function watchShareStats(track: LocalVideoTrack, isActive: () => boolean)
       .getRTCStatsReport()
       .then((report) => {
         if (!report || !isActive()) return;
-        const { layers } = readOutboundVideo(report, meter);
-        const signature = layers.map((l) => `${l.rid}:${l.codec}:${l.encoder}`).join('|');
+        const { layers, connection } = readOutboundVideo(report, meter);
+        // Resolution and limitation are in the signature so a drop is logged when it happens.
+        const signature = layers
+          .map((l) => `${l.rid}:${l.codec}:${l.encoder}:${l.height}:${l.qualityLimitation}`)
+          .join('|');
         const now = Date.now();
         if (signature === lastSignature && now - lastLoggedAt < SHARE_HEARTBEAT_MS) return;
         lastSignature = signature;
         lastLoggedAt = now;
+        const round = (n: number | undefined, digits = 1) =>
+          n === undefined ? undefined : Math.round(n * 10 ** digits) / 10 ** digits;
         logEvent('share.stats', {
           layers: layers.map((l) => ({
             rid: l.rid,
@@ -71,7 +76,23 @@ export function watchShareStats(track: LocalVideoTrack, isActive: () => boolean)
             fps: l.fps,
             kbps: l.bitrateKbps === undefined ? undefined : Math.round(l.bitrateKbps),
             limitation: l.qualityLimitation,
+            // Cumulative since the share started: which limit has been biting, and for how long.
+            cpuLimitedSec: l.cpuLimitedSec,
+            bandwidthLimitedSec: l.bandwidthLimitedSec,
+            nacks: l.nacks,
+            plis: l.plis,
+            firs: l.firs,
+            retransmitted: l.retransmitted,
+            encodeMs: round(l.encodeMs !== undefined ? l.encodeMs * 1000 : undefined),
+            qp: round(l.avgQp),
           })),
+          // The path to the server (udp/tcp/relay), RTT, the controller's uplink estimate and
+          // what the SFU says it lost of our video.
+          connection: {
+            ...connection,
+            remoteLoss: round(connection.remoteLoss, 3),
+            rttMs: round(connection.rttMs, 0),
+          },
         });
       })
       .catch((err: unknown) => logEvent('share.stats-error', { error: errorText(err) }));
