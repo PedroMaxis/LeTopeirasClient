@@ -1,7 +1,7 @@
 import type { AuthResponse, User } from '@letopeiras/shared';
-import { expectRow, type Db } from '../db';
+import type { Db } from '../db';
 import { hashPassword, verifyPassword } from '../lib/crypto';
-import { badRequest, conflict, unauthorized } from '../lib/errors';
+import { AppError, badRequest, conflict, unauthorized } from '../lib/errors';
 import { consumeInvite } from '../repo/invites';
 import { consumePasswordReset } from '../repo/password-resets';
 import {
@@ -57,6 +57,11 @@ export async function login(
   const valid = await verifyPassword(found?.passwordHash ?? (await dummyHash), input.password);
   if (!found || !valid) throw unauthorized('Usuário ou senha incorretos');
 
+  // Only told to whoever knows the password.
+  if (found.disabled) {
+    throw new AppError(403, 'account_removed', 'Essa conta foi removida do grupo');
+  }
+
   const { passwordHash: _omit, ...user } = found;
   const { token } = createSession(db, user.id, sessionTtlMs);
   return { token, user };
@@ -74,13 +79,14 @@ export async function resetPassword(
   const passwordHash = await hashPassword(input.password);
   return db.transaction(() => {
     const userId = consumePasswordReset(db, input.code);
-    if (userId === undefined) {
+    const user = userId === undefined ? undefined : findUserById(db, userId);
+    if (userId === undefined || !user || user.disabled) {
       throw badRequest('Código inválido, expirado ou já usado', 'invalid_reset_code');
     }
     updatePasswordHash(db, userId, passwordHash);
     const { session, token } = createSession(db, userId, sessionTtlMs);
     deleteOtherSessions(db, userId, session.id);
-    return { user: expectRow(findUserById(db, userId)), session, token };
+    return { user, session, token };
   })();
 }
 
@@ -89,5 +95,5 @@ export function authenticate(db: Db, token: string): AuthContext | undefined {
   const session = findSessionByToken(db, token);
   if (!session) return undefined;
   const user = findUserById(db, session.userId);
-  return user && { user, session };
+  return user && !user.disabled ? { user, session } : undefined;
 }

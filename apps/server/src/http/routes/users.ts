@@ -9,7 +9,7 @@ import {
   type Role,
   type User,
 } from '@letopeiras/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { expectRow } from '../../db';
 import { hashPassword, verifyPassword } from '../../lib/crypto';
@@ -23,15 +23,16 @@ import {
   setUserRoles,
   updateRole,
 } from '../../repo/roles';
-import { deleteOtherSessions } from '../../repo/sessions';
+import { deleteOtherSessions, deleteUserSessions } from '../../repo/sessions';
 import {
   findUserById,
   findUserByUsername,
+  setUserDisabled,
   updateDisplayName,
   updatePasswordHash,
 } from '../../repo/users';
 import { getAdmin, getAuth, requireAuth, type AppContext } from '../context';
-import { applyPermissionChange } from '../permissions';
+import { applyPermissionChange, kickFromLostRooms } from '../permissions';
 
 const idParamsSchema = z.object({ id: z.coerce.number().pipe(idSchema) });
 
@@ -78,20 +79,53 @@ export function userRoutes(app: FastifyInstance, ctx: AppContext): void {
     return expectRow(findUserById(db, id));
   });
 
+  // ------------------------------------------------------------------ members
+
+  /** The member an admin is acting on; admin accounts are out of reach (`denied` says why). */
+  const memberFor = (request: FastifyRequest, denied: string): User => {
+    getAdmin(request);
+    const { id } = parse(idParamsSchema, request.params);
+    const target = findUserById(db, id);
+    if (!target) throw notFound('Usuário não encontrado');
+    if (target.isAdmin) throw forbidden(denied);
+    return target;
+  };
+
   /** A one-time code for someone who forgot the password (admin accounts: CLI only). */
   app.post(
     '/users/:id/password-reset',
     { preHandler },
     async (request, reply): Promise<PasswordResetResponse> => {
-      getAdmin(request);
-      const { id } = parse(idParamsSchema, request.params);
-      const target = findUserById(db, id);
-      if (!target) throw notFound('Usuário não encontrado');
-      if (target.isAdmin) throw forbidden('A senha de um admin só é redefinida no servidor');
+      const target = memberFor(request, 'A senha de um admin só é redefinida no servidor');
+      if (target.disabled) throw notFound('Essa conta foi removida do grupo');
       reply.status(201);
-      return createPasswordReset(db, id);
+      return createPasswordReset(db, target.id);
     },
   );
+
+  const setDisabled = (target: User, disabled: boolean): User => {
+    setUserDisabled(db, target.id, disabled);
+    const user = expectRow(findUserById(db, target.id));
+    // Also what a socket still closing is checked against from now on.
+    gateway.refreshUser(user);
+    gateway.broadcast({ type: 'user.updated', data: { user } });
+    return user;
+  };
+
+  /** Removes someone from the group. Their messages (and the account's data) stay. */
+  app.delete('/users/:id', { preHandler }, async (request, reply) => {
+    const target = memberFor(request, 'Um admin não pode ser removido');
+    setDisabled(target, true);
+    deleteUserSessions(db, target.id);
+    deletePasswordReset(db, target.id);
+    gateway.closeUser(target.id);
+    kickFromLostRooms(ctx, request.log);
+    return reply.status(204).send();
+  });
+
+  app.post('/users/:id/restore', { preHandler }, async (request): Promise<User> => {
+    return setDisabled(memberFor(request, 'Um admin não pode ser removido'), false);
+  });
 
   // ------------------------------------------------------------------ profile
 

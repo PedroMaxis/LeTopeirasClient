@@ -11,9 +11,13 @@ import type { AppContext } from './context';
  * are removed from it.
  */
 export function applyPermissionChange(ctx: AppContext, log: FastifyBaseLogger): void {
-  const { db, voice, gateway, config } = ctx;
-  gateway.resync();
+  ctx.gateway.resync();
+  kickFromLostRooms(ctx, log);
+}
 
+/** Takes everyone out of the voice rooms they may not be in (anymore). */
+export function kickFromLostRooms(ctx: AppContext, log: FastifyBaseLogger): void {
+  const { db, voice, gateway, config } = ctx;
   const changed: number[] = [];
   for (const channel of listChannels(db)) {
     if (channel.type !== 'voice') continue;

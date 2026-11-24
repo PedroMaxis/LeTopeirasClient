@@ -20,7 +20,9 @@ export function MemberList() {
   const card = useMemberCard();
   const personMenu = usePersonMenu();
 
-  const all = Object.values(users).sort(byName);
+  const all = Object.values(users)
+    .filter((u) => !u.disabled)
+    .sort(byName);
   const online = all.filter((u) => presence.has(u.id));
   const offline = all.filter((u) => !presence.has(u.id));
 

@@ -3591,6 +3591,10 @@ button.tag-chip:hover {
   min-width: 0;
 }
 
+.member-row-restore {
+  margin-left: auto;
+}
+
 /* ------------------------------------------------------- account/profile */
 
 .account-card,

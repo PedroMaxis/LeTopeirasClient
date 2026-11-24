@@ -14,8 +14,8 @@ if (!username.success) {
 
 const db = openDatabase(process.env.DATABASE_PATH ?? DEFAULT_DATABASE_PATH);
 const user = findUserByUsername(db, username.data);
-if (!user) {
-  console.error(`User "${username.data}" doesn't exist`);
+if (!user || user.disabled) {
+  console.error(`User "${username.data}" ${user ? 'was removed' : "doesn't exist"}`);
   process.exit(1);
 }
 

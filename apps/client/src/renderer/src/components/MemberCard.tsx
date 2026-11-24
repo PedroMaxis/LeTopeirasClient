@@ -97,7 +97,7 @@ function MemberCard({ target, onClose }: { target: Target; onClose(): void }) {
           </div>
           <div className={`member-card-status ${status}`}>
             <span className={`presence-dot inline ${status}`} />
-            {activity ?? statusLabel}
+            {user.disabled ? 'Não está mais no grupo' : (activity ?? statusLabel)}
           </div>
           {userRoles.length > 0 && (
             <div className="member-card-roles">
@@ -126,7 +126,7 @@ function MemberCard({ target, onClose }: { target: Target; onClose(): void }) {
               />
             </label>
           )}
-          {!isMe && (
+          {!isMe && !user.disabled && (
             <button
               type="button"
               className="button primary small"

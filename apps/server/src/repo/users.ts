@@ -9,6 +9,7 @@ interface UserRow {
   avatar_url: string | null;
   is_admin: 0 | 1;
   created_at: number;
+  disabled_at: number | null;
   role_ids: string | null;
 }
 
@@ -23,6 +24,7 @@ const toUser = (row: UserRow): User => ({
   avatarUrl: row.avatar_url,
   isAdmin: row.is_admin === 1,
   roleIds: row.role_ids ? row.role_ids.split(',').map(Number) : [],
+  disabled: row.disabled_at !== null,
 });
 
 const SELECT_USER = `
@@ -62,6 +64,11 @@ export function updateDisplayName(db: Db, id: number, displayName: string): void
 
 export function updateAvatarUrl(db: Db, id: number, url: string | null): void {
   db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(url, id);
+}
+
+/** Removes someone from the group (or brings them back), keeping the account's data. */
+export function setUserDisabled(db: Db, id: number, disabled: boolean): void {
+  db.prepare('UPDATE users SET disabled_at = ? WHERE id = ?').run(disabled ? Date.now() : null, id);
 }
 
 export function updatePasswordHash(db: Db, id: number, passwordHash: string): void {

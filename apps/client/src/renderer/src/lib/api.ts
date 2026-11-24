@@ -214,6 +214,11 @@ export class Api {
   createPasswordReset = async (userId: number): Promise<PasswordResetResponse> =>
     passwordResetResponseSchema.parse(await this.call('POST', `/users/${userId}/password-reset`));
 
+  /** Removes someone from the group (their messages stay), or brings them back. */
+  removeMember = (userId: number) => this.call<undefined>('DELETE', `/users/${userId}`);
+
+  restoreMember = (userId: number) => this.call<User>('POST', `/users/${userId}/restore`);
+
   createInvite = (body: CreateInviteRequest) => this.call<InviteResponse>('POST', '/invites', body);
 }
 

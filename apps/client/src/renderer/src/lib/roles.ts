@@ -2,7 +2,7 @@ import type { Channel, Role, User } from '@letopeiras/shared';
 
 /** Same rule as the server (services/access.ts): admins see all, private needs a tag. */
 export function canAccess(user: User | null | undefined, channel: Channel): boolean {
-  if (!user) return false;
+  if (!user || user.disabled) return false;
   if (user.isAdmin || !channel.isPrivate) return true;
   return channel.roleIds.some((id) => user.roleIds.includes(id));
 }

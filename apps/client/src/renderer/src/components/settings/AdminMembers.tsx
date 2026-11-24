@@ -8,29 +8,36 @@ import { showToast } from '../../lib/toast';
 import { useSession } from '../../state/session';
 import { Avatar } from '../ui/Avatar';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { IconButton } from '../ui/controls';
+import { FieldLabel, IconButton } from '../ui/controls';
 
-/** Who has which tag (clicking a chip toggles it), and password reset codes. */
+/** Who has which tag (clicking a chip toggles it), password reset codes and removing people. */
 export function AdminMembers() {
   const { api, chat } = useSession();
   const [resetting, setResetting] = useState<User | null>(null);
+  const [removing, setRemoving] = useState<User | null>(null);
   const users = useStore(chat.store, (s) => s.users);
   const roles = useStore(chat.store, (s) => s.roles);
 
-  const members = Object.values(users).sort((a, b) =>
+  const everyone = Object.values(users).sort((a, b) =>
     a.displayName.localeCompare(b.displayName, 'pt-BR'),
   );
+  const members = everyone.filter((u) => !u.disabled);
+  const removed = everyone.filter((u) => u.disabled);
 
-  const toggle = async (user: User, roleId: number) => {
-    const roleIds = user.roleIds.includes(roleId)
-      ? user.roleIds.filter((id) => id !== roleId)
-      : [...user.roleIds, roleId];
+  // What changed comes back through the gateway.
+  const attempt = async (action: () => Promise<unknown>) => {
     try {
-      // The new tags come back in the `ready` the server sends everyone.
-      await api.setUserRoles(user.id, roleIds);
+      await action();
     } catch (err) {
       showToast(errorMessage(err));
     }
+  };
+
+  const toggle = (user: User, roleId: number) => {
+    const roleIds = user.roleIds.includes(roleId)
+      ? user.roleIds.filter((id) => id !== roleId)
+      : [...user.roleIds, roleId];
+    return attempt(() => api.setUserRoles(user.id, roleIds));
   };
 
   return (
@@ -70,18 +77,69 @@ export function AdminMembers() {
               })}
             </div>
             {!user.isAdmin && (
-              <IconButton
-                icon="key"
-                size={16}
-                label={`Redefinir a senha de ${user.displayName}`}
-                onClick={() => setResetting(user)}
-              />
+              <>
+                <IconButton
+                  icon="key"
+                  size={16}
+                  label={`Redefinir a senha de ${user.displayName}`}
+                  onClick={() => setResetting(user)}
+                />
+                <IconButton
+                  icon="trash"
+                  size={16}
+                  danger
+                  label={`Remover ${user.displayName} do grupo`}
+                  onClick={() => setRemoving(user)}
+                />
+              </>
             )}
           </div>
         ))}
       </div>
 
+      {removed.length > 0 && (
+        <>
+          <FieldLabel>REMOVIDOS DO GRUPO</FieldLabel>
+          <div className="admin-list">
+            {removed.map((user) => (
+              <div key={user.id} className="admin-row member-row">
+                <Avatar user={user} size={32} />
+                <div className="member-row-names">
+                  <span className="admin-row-name">{user.displayName}</span>
+                  <span className="admin-row-sub">@{user.username}</span>
+                </div>
+                <button
+                  type="button"
+                  className="button secondary small member-row-restore"
+                  onClick={() => void attempt(() => api.restoreMember(user.id))}
+                >
+                  Trazer de volta
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
       {resetting && <PasswordResetDialog user={resetting} onClose={() => setResetting(null)} />}
+      {removing && (
+        <ConfirmDialog
+          title={`Remover ${removing.displayName} do grupo`}
+          confirmLabel="Remover"
+          danger
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const user = removing;
+            setRemoving(null);
+            void attempt(() => api.removeMember(user.id));
+          }}
+        >
+          <p>
+            A conta @{removing.username} é desconectada e não consegue mais entrar. As mensagens
+            continuam no chat, e você pode trazer a pessoa de volta depois.
+          </p>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

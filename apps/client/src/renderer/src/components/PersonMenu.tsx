@@ -28,11 +28,14 @@ export function usePersonMenu() {
       context.open(event, [
         { title: user.displayName },
         { label: 'Perfil', onSelect: () => card.openAt(userId, at) },
-        !isMe && {
-          label: `Marcar @${user.username}`,
-          onSelect: () =>
-            window.dispatchEvent(new CustomEvent(INSERT_MENTION_EVENT, { detail: user.username })),
-        },
+        !isMe &&
+          !user.disabled && {
+            label: `Marcar @${user.username}`,
+            onSelect: () =>
+              window.dispatchEvent(
+                new CustomEvent(INSERT_MENTION_EVENT, { detail: user.username }),
+              ),
+          },
         !isMe && hearable && { separator: true },
         !isMe &&
           hearable && {

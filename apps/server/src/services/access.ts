@@ -3,8 +3,9 @@ import type { Db } from '../db';
 import { forbidden, notFound } from '../lib/errors';
 import { findChannel } from '../repo/channels';
 
-/** Admins see everything; a private channel needs one of its tags. */
+/** Admins see everything; a private channel needs one of its tags; removed members see nothing. */
 export function canAccess(user: User, channel: Channel): boolean {
+  if (user.disabled) return false;
   if (user.isAdmin || !channel.isPrivate) return true;
   return channel.roleIds.some((roleId) => user.roleIds.includes(roleId));
 }

@@ -237,6 +237,13 @@ export class Gateway {
     }
   }
 
+  /** Disconnects every session of a user (removed from the group). */
+  closeUser(userId: number): void {
+    for (const conn of this.byUser.get(userId) ?? []) {
+      conn.socket.close(WsCloseCode.SessionRevoked, 'Account removed');
+    }
+  }
+
   /** Closes sockets whose session has expired (the token was only checked at `auth`). */
   closeExpiredSessions(now = Date.now()): void {
     for (const conn of this.connections()) {

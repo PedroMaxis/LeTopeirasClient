@@ -60,7 +60,7 @@ export function AdminRoles() {
   };
 
   const memberCount = (roleId: number) =>
-    Object.values(users).filter((u) => u.roleIds.includes(roleId)).length;
+    Object.values(users).filter((u) => !u.disabled && u.roleIds.includes(roleId)).length;
 
   return (
     <>

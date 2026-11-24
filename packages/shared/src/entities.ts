@@ -10,6 +10,8 @@ export const userSchema = z.object({
   isAdmin: z.boolean(),
   /** Tags the user has. */
   roleIds: z.array(idSchema),
+  /** Removed from the group: still listed so their messages keep a name, but can't log in. */
+  disabled: z.boolean().default(false),
 });
 export type User = z.infer<typeof userSchema>;
 

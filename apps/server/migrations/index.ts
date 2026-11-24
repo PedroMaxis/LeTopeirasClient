@@ -226,4 +226,12 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    version: 10,
+    name: 'removed-members',
+    sql: `
+      -- Removed from the group: can't log in, but the row stays so their messages do too.
+      ALTER TABLE users ADD COLUMN disabled_at INTEGER;
+    `,
+  },
 ];

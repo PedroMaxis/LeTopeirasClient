@@ -50,7 +50,11 @@ export function deleteExpiredSessions(db: Db): number {
   return db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now()).changes;
 }
 
-/** Logs out every other device, e.g. after a password change. */
+export function deleteUserSessions(db: Db, userId: number): void {
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+}
+
+/** Logs out every other device,e.g. after a password change. */
 export function deleteOtherSessions(db: Db, userId: number, keepSessionId: number): void {
   db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(userId, keepSessionId);
 }
