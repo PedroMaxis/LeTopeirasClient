@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { CUSTOM_EMOJI_PATTERN } from '@letopeiras/shared';
 import { CodeBlock } from '../components/chat/CodeBlock';
 import { ExternalLink } from '../components/chat/ExternalLink';
 import { linkText, parseHttpUrl } from './links';
@@ -10,7 +11,8 @@ import { linkText, parseHttpUrl } from './links';
  *   `- `/`* `/`1. ` lists (one nested level, 2 spaces) and `-# ` small text; the line blocks
  *   work inside quotes too;
  * - inline: `code`, ||spoiler||, **bold**, ~~strike~~, *italic*, _italic_ and [named](https://links);
- * - plus clickable http(s) links and @mentions (`renderMention`).
+ * - plus clickable http(s) links, @mentions (`renderMention`) and the group's own :emojis:
+ *   (`renderEmoji`; a name it returns null for stays text).
  *
  * Code is taken literally, links and mentions are atomic (a `_` inside a URL or a username
  * never starts italics), and emphasis can nest.
@@ -18,10 +20,12 @@ import { linkText, parseHttpUrl } from './links';
 export function renderMarkdown(
   text: string,
   renderMention: (username: string, key: string) => ReactNode | null = () => null,
+  renderEmoji: (name: string, key: string) => ReactNode | null = () => null,
 ): ReactNode[] {
   const out: ReactNode[] = [];
   let key = 0;
   const nextKey = () => String(key++);
+  const isEmoji = (name: string) => renderEmoji(name, '') !== null;
 
   // Block level: fenced code first, then quotes and line blocks.
   const fence = /```(?:([\w+#-]{1,20})\n)?([\s\S]*?)```\n?/g;
@@ -154,7 +158,7 @@ export function renderMarkdown(
     const nodes: ReactNode[] = [];
     let rest = chunk;
     while (rest) {
-      const token = firstToken(rest);
+      const token = firstToken(rest, isEmoji);
       if (!token) {
         nodes.push(rest);
         break;
@@ -190,6 +194,9 @@ export function renderMarkdown(
           nodes.push(node ?? token.text);
           break;
         }
+        case 'emoji':
+          nodes.push(renderEmoji(token.inner, k));
+          break;
         case 'spoiler':
           nodes.push(<Spoiler key={k}>{inline(token.inner)}</Spoiler>);
           break;
@@ -236,7 +243,8 @@ function List(props: { ordered: boolean; start: number | undefined; children: Re
   );
 }
 
-type TokenKind = 'code' | 'link' | 'url' | 'mention' | 'spoiler' | 'bold' | 'strike' | 'italic';
+type TokenKind =
+  'code' | 'link' | 'url' | 'mention' | 'emoji' | 'spoiler' | 'bold' | 'strike' | 'italic';
 
 interface Token {
   kind: TokenKind;
@@ -259,6 +267,7 @@ const PATTERNS: [TokenKind, RegExp][] = [
   ['url', /\bhttps?:\/\/[^\s<>"]+/],
   // Same rules as MENTION_PATTERN in @letopeiras/shared.
   ['mention', /(?<![\w.@])@([a-z0-9_.]{3,32})/i],
+  ['emoji', CUSTOM_EMOJI_PATTERN],
   ['spoiler', /\|\|([\s\S]+?)\|\|/],
   // Not followed by another `*`: in `**a *b***` the bold closes on the last two.
   ['bold', /\*\*(?!\s)([\s\S]+?)(?<!\s)\*\*(?!\*)/],
@@ -268,10 +277,22 @@ const PATTERNS: [TokenKind, RegExp][] = [
   ['italic', /(?<![\w])_(?![\s_])([\s\S]+?)(?<![\s_])_(?![\w])/],
 ];
 
-function firstToken(text: string): Token | null {
+/** The first `:name:` that names an emoji ("10:30:45" only looks like one). */
+function firstEmoji(text: string, isEmoji: (name: string) => boolean): RegExpExecArray | null {
+  const pattern = new RegExp(CUSTOM_EMOJI_PATTERN, 'g');
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) {
+    if (match[1] !== undefined && isEmoji(match[1])) return match;
+    // The closing colon may open the next one.
+    pattern.lastIndex = match.index + 1;
+  }
+  return null;
+}
+
+function firstToken(text: string, isEmoji: (name: string) => boolean): Token | null {
   let best: Token | null = null;
   for (const [kind, pattern] of PATTERNS) {
-    const match = pattern.exec(text);
+    const match = kind === 'emoji' ? firstEmoji(text, isEmoji) : pattern.exec(text);
     if (!match || (best && match.index >= best.index)) continue;
     let whole = match[0];
     let inner = match[1] ?? whole;

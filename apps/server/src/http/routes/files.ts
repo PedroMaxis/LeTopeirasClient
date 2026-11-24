@@ -1,15 +1,40 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { LIMITS, type Attachment, type User } from '@letopeiras/shared';
+import {
+  createCustomEmojiQuerySchema,
+  idSchema,
+  LIMITS,
+  type Attachment,
+  type CustomEmoji,
+  type User,
+} from '@letopeiras/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
 import { expectRow } from '../../db';
-import { AppError, badRequest, notFound, tooManyRequests } from '../../lib/errors';
+import {
+  AppError,
+  badRequest,
+  conflict,
+  forbidden,
+  notFound,
+  tooManyRequests,
+} from '../../lib/errors';
 import { RateLimiter } from '../../lib/rate-limit';
+import { parse } from '../../lib/validate';
 import { createAttachment } from '../../repo/attachments';
+import {
+  countCustomEmojis,
+  createCustomEmoji,
+  deleteCustomEmoji,
+  findCustomEmoji,
+  findCustomEmojiByName,
+} from '../../repo/custom-emojis';
 import { findUserById, updateAvatarUrl } from '../../repo/users';
 import { fileUrl, hashFromUrl, isHash } from '../../services/files';
-import { toAvatar, toChatImage } from '../../services/images';
+import { toAvatar, toChatImage, toCustomEmoji } from '../../services/images';
 import { getAuth, requireAuth, type AppContext } from '../context';
+
+const idParamsSchema = z.object({ id: z.coerce.number().pipe(idSchema) });
 
 /** The single `file` field of a multipart request, read into memory up to `maxBytes`. */
 async function readFile(
@@ -31,7 +56,7 @@ async function readFile(
   }
 }
 
-/** Image uploads (chat and avatar) and serving the stored files. */
+/** Image uploads (chat, avatar, the group's emojis) and serving the stored files. */
 export function fileRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { db, files, gateway } = ctx;
   const preHandler = requireAuth(db);
@@ -59,6 +84,44 @@ export function fileRoutes(app: FastifyInstance, ctx: AppContext): void {
       height: image.height,
       size: image.data.length,
     });
+  });
+
+  // ------------------------------------------------------ the group's emojis
+
+  app.post('/emojis', { preHandler }, async (request, reply): Promise<CustomEmoji> => {
+    const { user } = getAuth(request);
+    limit(user.id);
+    const { name, kind } = parse(createCustomEmojiQuerySchema, request.query);
+    const max = kind === 'emoji' ? LIMITS.customEmojis : LIMITS.customStickers;
+    if (countCustomEmojis(db, kind) >= max) {
+      throw badRequest(
+        `O grupo já tem ${max} ${kind === 'emoji' ? 'emojis' : 'figurinhas'}. Apague algum antes.`,
+        'too_many_emojis',
+      );
+    }
+    if (findCustomEmojiByName(db, name)) {
+      throw conflict(`Já existe um emoji ou figurinha :${name}:`, 'emoji_name_taken');
+    }
+    const input = await readFile(request, LIMITS.customEmojiMaxBytes, 'A imagem pode ter até 5 MB');
+    const hash = await files.save((await toCustomEmoji(input, kind)).data);
+    const emoji = createCustomEmoji(db, { name, kind, hash, createdBy: user.id });
+    gateway.broadcast({ type: 'emoji.created', data: { emoji } });
+    reply.status(201);
+    return emoji;
+  });
+
+  app.delete('/emojis/:id', { preHandler }, async (request, reply) => {
+    const { user } = getAuth(request);
+    const { id } = parse(idParamsSchema, request.params);
+    const emoji = findCustomEmoji(db, id);
+    if (!emoji) throw notFound('Emoji não encontrado');
+    if (emoji.createdBy !== user.id && !user.isAdmin) {
+      throw forbidden('Só quem adicionou (ou um admin) pode apagar');
+    }
+    deleteCustomEmoji(db, id);
+    gateway.broadcast({ type: 'emoji.deleted', data: { emojiId: id } });
+    await files.collect(db, [hashFromUrl(emoji.url) ?? '']);
+    return reply.status(204).send();
   });
 
   // Public on purpose: <img> can't send our bearer token, and the hash can't be guessed.

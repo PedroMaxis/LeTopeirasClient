@@ -16,6 +16,7 @@ import { AppError, badRequest, tooManyRequests } from '../lib/errors';
 import { RateLimiter } from '../lib/rate-limit';
 import { listCategories } from '../repo/categories';
 import { findChannel, listChannels } from '../repo/channels';
+import { listCustomEmojis } from '../repo/custom-emojis';
 import { unreadMentionCounts } from '../repo/messages';
 import { listReadStates } from '../repo/read-state';
 import { listRoles } from '../repo/roles';
@@ -291,6 +292,7 @@ export class Gateway {
       readStates: listReadStates(db, user.id),
       mentions: unreadMentionCounts(db, user.id).filter((m) => accessible.has(m.channelId)),
       music: music.all().filter((m) => accessible.has(m.channelId)),
+      emojis: listCustomEmojis(db),
     };
   }
 

@@ -12,6 +12,8 @@ const MAX_FRAME_PIXELS = 50_000_000;
 const MAX_TOTAL_PIXELS = 100_000_000;
 const CHAT_MAX_SIDE = 1920;
 const AVATAR_SIDE = 256;
+const EMOJI_MAX_SIDE = 128;
+const STICKER_MAX_SIDE = 320;
 
 const invalid = () => new AppError(400, 'invalid_image', 'Esse arquivo não é uma imagem válida');
 
@@ -42,21 +44,25 @@ async function inspect(input: Buffer, allFrames: boolean): Promise<Metadata> {
 }
 
 /** WebP for chat: longest side ≤ 1920 px, quality 75, animation kept. No EXIF/GPS. */
-export async function toChatImage(
+export const toChatImage = (input: Buffer) => toWebp(input, CHAT_MAX_SIDE, 75);
+
+/** WebP for the group's emojis (≤ 128 px) and stickers (≤ 320 px), animation kept. */
+export const toCustomEmoji = (input: Buffer, kind: 'emoji' | 'sticker') =>
+  toWebp(input, kind === 'emoji' ? EMOJI_MAX_SIDE : STICKER_MAX_SIDE, 85);
+
+/** The image shrunk (never enlarged) to fit `maxSide`, with its animation and no metadata. */
+async function toWebp(
   input: Buffer,
+  maxSide: number,
+  quality: number,
 ): Promise<{ data: Buffer; width: number; height: number }> {
   const meta = await inspect(input, true);
   const animated = (meta.pages ?? 1) > 1;
   try {
     const { data, info } = await sharp(input, { animated, limitInputPixels: MAX_TOTAL_PIXELS })
       .rotate()
-      .resize({
-        width: CHAT_MAX_SIDE,
-        height: CHAT_MAX_SIDE,
-        fit: 'inside',
-        withoutEnlargement: true,
-      })
-      .webp({ quality: 75, effort: 4 })
+      .resize({ width: maxSide, height: maxSide, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality, effort: 4 })
       .toBuffer({ resolveWithObject: true });
     // For animations, info.height is all frames stacked.
     const height = animated ? (info.pageHeight ?? info.height) : info.height;

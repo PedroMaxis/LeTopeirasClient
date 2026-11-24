@@ -6,6 +6,7 @@ import {
   categorySchema,
   channelSchema,
   channelTypeSchema,
+  customEmojiSchema,
   idSchema,
   messageSchema,
   musicVideoSchema,
@@ -176,6 +177,20 @@ export const messageHistoryResponseSchema = z.object({
   hasMore: z.boolean(),
 });
 export type MessageHistoryResponse = z.infer<typeof messageHistoryResponseSchema>;
+
+/** POST /emojis (multipart `file`): name and kind come in the query. */
+export const createCustomEmojiQuerySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(LIMITS.customEmojiNameMin)
+    .max(LIMITS.customEmojiNameMax)
+    .regex(/^[a-z0-9_]+$/, 'Use apenas letras sem acento, números e "_"'),
+  kind: z.enum(['emoji', 'sticker']).default('emoji'),
+});
+export type CreateCustomEmojiQuery = z.output<typeof createCustomEmojiQuerySchema>;
+export const customEmojiResponseSchema = customEmojiSchema;
 
 /** GET /channels/:id/pins: newest pin first. */
 export const pinsResponseSchema = z.object({ messages: z.array(messageSchema) });

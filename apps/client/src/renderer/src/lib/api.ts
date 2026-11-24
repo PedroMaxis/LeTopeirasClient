@@ -6,8 +6,10 @@ import {
   type ChangePasswordRequest,
   type CreateCategoryRequest,
   type CreateChannelRequest,
+  type CreateCustomEmojiQuery,
   type CreateInviteRequest,
   type CreateRoleRequest,
+  type CustomEmoji,
   type InviteResponse,
   type LoginRequest,
   messageHistoryResponseSchema,
@@ -149,6 +151,15 @@ export class Api {
       form.append('file', file);
       xhr.send(form);
     });
+
+  /** Adds one of the group's own emojis or stickers (it arrives as `emoji.created`). */
+  addEmoji = (file: File, query: CreateCustomEmojiQuery) => {
+    const form = new FormData();
+    form.append('file', file);
+    return this.call<CustomEmoji>('POST', `/emojis?${new URLSearchParams(query)}`, form);
+  };
+
+  deleteEmoji = (id: number) => this.call<undefined>('DELETE', `/emojis/${id}`);
 
   setAvatar = (file: File) => {
     const form = new FormData();

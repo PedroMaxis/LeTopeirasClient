@@ -4,6 +4,7 @@ import { LIMITS } from './constants';
 import {
   categorySchema,
   channelSchema,
+  customEmojiSchema,
   idSchema,
   messageSchema,
   musicChannelStateSchema,
@@ -18,6 +19,8 @@ import {
 const messageContentSchema = z.string().trim().min(1).max(LIMITS.messageMax);
 // Sending may have no text when images are attached (checked by the server).
 const sentContentSchema = z.string().trim().max(LIMITS.messageMax);
+// An emoji, or a custom one as `:name:`.
+const reactionEmojiSchema = z.string().max(LIMITS.customEmojiNameMax + 2);
 
 // ---------------------------------------------------------------------------
 // Client → server
@@ -42,11 +45,11 @@ export const clientEventSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('reaction.add'),
-    data: z.object({ messageId: idSchema, emoji: z.string().max(32) }),
+    data: z.object({ messageId: idSchema, emoji: reactionEmojiSchema }),
   }),
   z.object({
     type: z.literal('reaction.remove'),
-    data: z.object({ messageId: idSchema, emoji: z.string().max(32) }),
+    data: z.object({ messageId: idSchema, emoji: reactionEmojiSchema }),
   }),
   z.object({
     type: z.literal('message.edit'),
@@ -124,6 +127,8 @@ export const readyEventDataSchema = z.object({
   mentions: z.array(z.object({ channelId: idSchema, count: z.number().int().positive() })),
   /** Music playing in the voice rooms (rooms with nothing are left out). */
   music: z.array(musicChannelStateSchema).default([]),
+  /** The group's own emojis and stickers, by name. */
+  emojis: z.array(customEmojiSchema).default([]),
 });
 export type ReadyEventData = z.infer<typeof readyEventDataSchema>;
 
@@ -165,6 +170,8 @@ export const serverEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('user.created'), data: z.object({ user: userSchema }) }),
   /** Display name or tags changed. */
   z.object({ type: z.literal('user.updated'), data: z.object({ user: userSchema }) }),
+  z.object({ type: z.literal('emoji.created'), data: z.object({ emoji: customEmojiSchema }) }),
+  z.object({ type: z.literal('emoji.deleted'), data: z.object({ emojiId: idSchema }) }),
   z.object({ type: z.literal('category.created'), data: z.object({ category: categorySchema }) }),
   z.object({ type: z.literal('category.updated'), data: z.object({ category: categorySchema }) }),
   z.object({ type: z.literal('category.deleted'), data: z.object({ categoryId: idSchema }) }),

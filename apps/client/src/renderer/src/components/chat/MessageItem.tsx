@@ -1,5 +1,7 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { EVERYONE_MENTION, LIMITS, type Channel, type Message } from '@letopeiras/shared';
+import { fileUrl } from '../../lib/attachments';
+import { stickerIn } from '../../lib/custom-emoji';
 import { nameColor } from '../../lib/roles';
 import { formatFull, formatTime, formatTimestamp } from '../../lib/format';
 import { copyImage, saveImage } from '../../lib/images';
@@ -17,6 +19,7 @@ import { useContextMenu } from '../ui/ContextMenu';
 import { IconButton } from '../ui/controls';
 import { Icon } from '../ui/Icon';
 import { Attachments } from './Attachments';
+import { EmojiGlyph, emojiRenderer } from './CustomEmoji';
 import { Embeds } from './Embeds';
 import { EmojiPicker } from './EmojiPicker';
 import { useTextAutocomplete } from './EmojiSuggestions';
@@ -60,7 +63,9 @@ export function MessageItem({ message, grouped }: Props) {
   const menu = useContextMenu();
   const personMenu = usePersonMenu();
   // The most used emojis: the first 4 are the right-click row, the first 3 the hover bar.
-  const quick = useQuickReactions(4);
+  const emojis = useStore(chat.store, (s) => s.emojis);
+  const quick = useQuickReactions(4, emojis);
+  const sticker = stickerIn(message.content, emojis);
   const react = (emoji: string) => {
     recordEmojiUse(emoji);
     chat.toggleReaction(message.channelId, message.id, emoji);
@@ -129,7 +134,7 @@ export function MessageItem({ message, grouped }: Props) {
                   react(emoji);
                 }}
               >
-                {emoji}
+                <EmojiGlyph emoji={emoji} />
               </button>
             ))}
           </div>
@@ -234,7 +239,17 @@ export function MessageItem({ message, grouped }: Props) {
         ) : (
           message.content && (
             <div className="message-content">
-              {renderMarkdown(message.content, renderMention)}
+              {sticker ? (
+                <img
+                  className="message-sticker"
+                  src={fileUrl(sticker.url)}
+                  alt={`:${sticker.name}:`}
+                  title={`:${sticker.name}:`}
+                  draggable={false}
+                />
+              ) : (
+                renderMarkdown(message.content, renderMention, emojiRenderer(emojis))
+              )}
               {message.editedAt !== null && (
                 <span className="message-edited" title={formatFull(message.editedAt)}>
                   {' '}
@@ -265,7 +280,7 @@ export function MessageItem({ message, grouped }: Props) {
               title={`Reagir com ${emoji}`}
               onClick={() => react(emoji)}
             >
-              {emoji}
+              <EmojiGlyph emoji={emoji} />
             </button>
           ))}
           <IconButton
@@ -383,7 +398,9 @@ function Reactions({ message }: { message: Message }) {
             title={`${names.join(', ')} reagiu com ${reaction.emoji}`}
             onClick={() => chat.toggleReaction(message.channelId, message.id, reaction.emoji)}
           >
-            <span className="reaction-emoji">{reaction.emoji}</span>
+            <span className="reaction-emoji">
+              <EmojiGlyph emoji={reaction.emoji} />
+            </span>
             <span className="reaction-count">{reaction.userIds.length}</span>
           </button>
         );

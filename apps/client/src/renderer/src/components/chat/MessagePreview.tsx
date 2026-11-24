@@ -6,6 +6,7 @@ import { nameColor } from '../../lib/roles';
 import { useStore } from '../../lib/store';
 import { useSession } from '../../state/session';
 import { Avatar } from '../ui/Avatar';
+import { emojiRenderer } from './CustomEmoji';
 
 /** A message in a side panel (search results, pins). Clicking it goes to the message. */
 export function MessagePreview(props: {
@@ -20,6 +21,7 @@ export function MessagePreview(props: {
   const { message } = props;
   const author = useStore(chat.store, (s) => s.users[message.authorId]);
   const roles = useStore(chat.store, (s) => s.roles);
+  const emojis = useStore(chat.store, (s) => s.emojis);
   return (
     <div className="search-result-wrap">
       <button type="button" className="search-result" onClick={props.onOpen}>
@@ -34,7 +36,9 @@ export function MessagePreview(props: {
               <span className="message-time">{formatTimestamp(message.createdAt)}</span>
             </div>
             <div className="message-content">
-              {message.content ? renderMarkdown(message.content) : '📷 Imagem'}
+              {message.content
+                ? renderMarkdown(message.content, undefined, emojiRenderer(emojis))
+                : '📷 Imagem'}
             </div>
           </div>
         </div>

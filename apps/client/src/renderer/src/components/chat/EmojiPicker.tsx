@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { customEntries } from '../../lib/custom-emoji';
 import { EMOJI_GROUPS, searchEmojis, type EmojiEntry } from '../../lib/emoji';
 import { recordEmojiUse, useEmojiCatalog, useFrequentEmojis } from '../../lib/emoji-data';
+import { useStore } from '../../lib/store';
+import { useSession } from '../../state/session';
+import { entryGlyph } from './CustomEmoji';
 
 const FREQUENT_COUNT = 24;
 const GROUP_ICONS = ['😀', '🧑', '🐻', '🍔', '🚗', '⚽', '💡', '🔣', '🏁'];
 
 interface Props {
   onPick(emoji: string): void;
+  /** Also offers the group's stickers; gets the sticker's name. */
+  onSticker?(name: string): void;
   onClose(): void;
   /** Overrides the default placement (above the composer's button). */
   style?: CSSProperties | undefined;
@@ -17,10 +23,19 @@ interface Section {
   label: string;
   icon: string;
   entries: EmojiEntry[];
+  stickers?: boolean;
 }
 
-export function EmojiPicker({ onPick, onClose, style }: Props) {
+export function EmojiPicker({ onPick, onSticker, onClose, style }: Props) {
+  const { chat } = useSession();
   const catalog = useEmojiCatalog();
+  const emojis = useStore(chat.store, (s) => s.emojis);
+  const custom = useMemo(() => customEntries(Object.values(emojis), 'emoji'), [emojis]);
+  const withStickers = onSticker !== undefined;
+  const stickers = useMemo(
+    () => (withStickers ? customEntries(Object.values(emojis), 'sticker') : []),
+    [emojis, withStickers],
+  );
   const frequent = useFrequentEmojis(FREQUENT_COUNT);
   const [query, setQuery] = useState('');
   const [hovered, setHovered] = useState<EmojiEntry | null>(null);
@@ -32,14 +47,30 @@ export function EmojiPicker({ onPick, onClose, style }: Props) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const byEmoji = useMemo(() => new Map(catalog?.map((e) => [e.emoji, e])), [catalog]);
+  const byEmoji = useMemo(
+    () => new Map([...(catalog ?? []), ...custom].map((e) => [e.emoji, e])),
+    [catalog, custom],
+  );
 
   const sections = useMemo<Section[]>(() => {
     if (!catalog) return [];
     const trimmed = query.trim();
+    const stickerSection = (entries: EmojiEntry[]): Section => ({
+      key: 'stickers',
+      label: 'FIGURINHAS',
+      icon: '🖼️',
+      entries,
+      stickers: true,
+    });
     if (trimmed) {
       return [
-        { key: 'search', label: 'RESULTADOS', icon: '🔍', entries: searchEmojis(catalog, trimmed) },
+        {
+          key: 'search',
+          label: 'RESULTADOS',
+          icon: '🔍',
+          entries: searchEmojis([...custom, ...catalog], trimmed),
+        },
+        stickerSection(searchEmojis(stickers, trimmed)),
       ];
     }
     const used = frequent.flatMap((emoji) => byEmoji.get(emoji) ?? []);
@@ -49,12 +80,19 @@ export function EmojiPicker({ onPick, onClose, style }: Props) {
       icon: GROUP_ICONS[group] ?? '🙂',
       entries: catalog.filter((e) => e.group === group),
     }));
-    return used.length > 0
-      ? [{ key: 'frequent', label: 'FREQUENTES', icon: '🕒', entries: used }, ...groups]
-      : groups;
-  }, [catalog, byEmoji, frequent, query]);
+    return [
+      { key: 'frequent', label: 'FREQUENTES', icon: '🕒', entries: used },
+      { key: 'custom', label: 'DO GRUPO', icon: '⭐', entries: custom },
+      stickerSection(stickers),
+      ...groups,
+    ].filter((section) => section.entries.length > 0);
+  }, [catalog, byEmoji, custom, stickers, frequent, query]);
 
-  const pick = (entry: EmojiEntry) => {
+  const pick = (entry: EmojiEntry, sticker = false) => {
+    if (sticker) {
+      onSticker?.(entry.name);
+      return;
+    }
     recordEmojiUse(entry.emoji);
     onPick(entry.emoji);
   };
@@ -65,7 +103,8 @@ export function EmojiPicker({ onPick, onClose, style }: Props) {
     if (box && target) box.scrollTop = target.offsetTop - box.offsetTop;
   };
 
-  const first = query.trim() ? sections[0]?.entries[0] : undefined;
+  const found = query.trim() ? sections.find((s) => s.entries.length > 0) : undefined;
+  const first = found?.entries[0];
 
   return (
     <>
@@ -81,7 +120,7 @@ export function EmojiPicker({ onPick, onClose, style }: Props) {
           onKeyDown={(e) => {
             if (e.key === 'Enter' && first) {
               e.preventDefault();
-              pick(first);
+              pick(first, found?.stickers);
             }
           }}
         />
@@ -102,7 +141,7 @@ export function EmojiPicker({ onPick, onClose, style }: Props) {
         )}
         <div className="emoji-scroll" ref={scroller}>
           {!catalog && <div className="emoji-empty">Carregando…</div>}
-          {catalog && query.trim() && sections[0]?.entries.length === 0 && (
+          {catalog && query.trim() && !first && (
             <div className="emoji-empty">Nenhum emoji encontrado.</div>
           )}
           {sections.map(
@@ -110,7 +149,7 @@ export function EmojiPicker({ onPick, onClose, style }: Props) {
               section.entries.length > 0 && (
                 <div key={section.key} data-section={section.key} className="emoji-section">
                   <div className="emoji-group">{section.label}</div>
-                  <div className="emoji-grid">
+                  <div className={`emoji-grid ${section.stickers ? 'stickers' : ''}`}>
                     {section.entries.map((entry) => (
                       <button
                         type="button"
@@ -119,9 +158,9 @@ export function EmojiPicker({ onPick, onClose, style }: Props) {
                         aria-label={entry.name}
                         onMouseDown={(e) => e.preventDefault()}
                         onMouseEnter={() => setHovered(entry)}
-                        onClick={() => pick(entry)}
+                        onClick={() => pick(entry, section.stickers)}
                       >
-                        {entry.emoji}
+                        {entryGlyph(entry)}
                       </button>
                     ))}
                   </div>
@@ -132,7 +171,7 @@ export function EmojiPicker({ onPick, onClose, style }: Props) {
         <div className="emoji-footer">
           {hovered ? (
             <>
-              <span className="emoji-footer-emoji">{hovered.emoji}</span>
+              <span className="emoji-footer-emoji">{entryGlyph(hovered)}</span>
               <span className="emoji-footer-name">{hovered.name}</span>
               {hovered.shortcodes[0] && (
                 <span className="emoji-footer-code">:{hovered.shortcodes[0]}:</span>

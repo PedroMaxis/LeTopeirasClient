@@ -14,6 +14,7 @@ import {
 } from '@letopeiras/shared';
 import { errorMessage, type Api } from '../lib/api';
 import { isUnread } from '../lib/channels';
+import type { CustomEmojis } from '../lib/custom-emoji';
 import { Gateway, type GatewayStatus } from '../lib/gateway';
 import { notifyMessage } from '../lib/notify';
 import { updatePins } from '../lib/pins';
@@ -76,6 +77,8 @@ export interface ChatState {
   voice: Record<number, VoiceParticipant[]>;
   /** What plays in each voice room that has something. */
   music: Record<number, MusicRoom>;
+  /** The group's own emojis and stickers. */
+  emojis: CustomEmojis;
   readStates: Record<number, number>;
   /** Unread messages that mention us, per channel. */
   mentionCounts: Record<number, number>;
@@ -108,6 +111,7 @@ export class ChatClient {
     presence: new Map(),
     voice: {},
     music: {},
+    emojis: {},
     readStates: {},
     mentionCounts: {},
     messages: {},
@@ -323,6 +327,7 @@ export class ChatClient {
           readStates,
           mentions,
           music,
+          emojis,
         } = event.data;
         // Anything could have happened while we were away; history is fetched again.
         this.store.set({
@@ -334,6 +339,7 @@ export class ChatClient {
           presence: new Map(presence.map((p) => [p.userId, p.status])),
           voice: Object.fromEntries(voiceStates.map((v) => [v.channelId, v.participants])),
           music: Object.fromEntries(music.map((m) => [m.channelId, musicRoom(m)])),
+          emojis: Object.fromEntries(emojis.map((e) => [e.name, e])),
           readStates: Object.fromEntries(readStates.map((r) => [r.channelId, r.lastReadMessageId])),
           mentionCounts: Object.fromEntries(mentions.map((m) => [m.channelId, m.count])),
           messages: {},
@@ -494,6 +500,20 @@ export class ChatClient {
         }));
         return;
       }
+
+      case 'emoji.created': {
+        const { emoji } = event.data;
+        this.store.set((s) => ({ emojis: { ...s.emojis, [emoji.name]: emoji } }));
+        return;
+      }
+
+      case 'emoji.deleted':
+        this.store.set((s) => ({
+          emojis: Object.fromEntries(
+            Object.entries(s.emojis).filter(([, e]) => e.id !== event.data.emojiId),
+          ),
+        }));
+        return;
 
       case 'category.created':
       case 'category.updated': {

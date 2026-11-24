@@ -75,14 +75,15 @@ export function deleteStaleAttachments(db: Db, olderThan: number): void {
   db.prepare('DELETE FROM attachments WHERE message_id IS NULL AND created_at < ?').run(olderThan);
 }
 
-/** Whether any attachment row or avatar still uses this file. */
+/** Whether any attachment row, custom emoji or avatar still uses this file. */
 export function isHashReferenced(db: Db, hash: string, url: string): boolean {
   return (
     db
       .prepare(
         `SELECT 1 FROM attachments WHERE hash = ?
+         UNION ALL SELECT 1 FROM custom_emojis WHERE hash = ?
          UNION ALL SELECT 1 FROM users WHERE avatar_url = ? LIMIT 1`,
       )
-      .get(hash, url) !== undefined
+      .get(hash, hash, url) !== undefined
   );
 }

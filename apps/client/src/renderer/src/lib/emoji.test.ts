@@ -3,11 +3,13 @@ import { isReactionEmoji } from '@letopeiras/shared';
 import {
   buildCatalog,
   exactShortcode,
+  onlyDrawable,
   quickReactions,
   recordUse,
   searchEmojis,
   shortcodeQueryAt,
   topEmojis,
+  type EmojiEntry,
   type EmojiUsage,
   type RawEmoji,
   type RawShortcodes,
@@ -56,6 +58,38 @@ describe('catalog', () => {
     expect(catalog[0]?.shortcodes).toEqual(['joy', 'haha']);
     expect(catalog[1]?.shortcodes).toEqual(['heart']);
     expect(catalog[3]?.group).toBe(8);
+  });
+});
+
+describe('onlyDrawable', () => {
+  // Widths measured on Windows 10 (22 px): a missing glyph, a whole emoji, parts side by side.
+  const widths: Record<string, number> = { '😀': 30.21, '\u{10FFFF}': 14.2 };
+  const entry = (emoji: string, width: number, group = 0): EmojiEntry => {
+    widths[emoji] = width;
+    return { emoji, name: emoji, group, order: 0, nameKey: emoji, tagKeys: [], shortcodes: [] };
+  };
+  const drawable = (...entries: EmojiEntry[]) =>
+    onlyDrawable(entries, (text) => widths[text] ?? 0).map((e) => e.emoji);
+
+  it('drops emojis the font does not have', () => {
+    expect(drawable(entry('😂', 30.21), entry('🫠', 14.2))).toEqual(['😂']);
+  });
+
+  it('drops sequences drawn as separate parts', () => {
+    expect(drawable(entry('😮‍💨', 60.41), entry('❤️‍🔥', 54.24))).toEqual([]);
+  });
+
+  it('keeps narrow ones and wide ones that are a single drawing', () => {
+    expect(drawable(entry('✋', 24.8), entry('👨‍👩‍👧‍👦', 42.61))).toEqual(['✋', '👨‍👩‍👧‍👦']);
+  });
+
+  it('keeps flags, which Windows draws as letters', () => {
+    expect(drawable(entry('🏴‍☠️', 45.7, 8))).toEqual(['🏴‍☠️']);
+  });
+
+  it('keeps everything when widths say nothing', () => {
+    const entries = [entry('🫠', 14.2)];
+    expect(onlyDrawable(entries, () => 10)).toEqual(entries);
   });
 });
 

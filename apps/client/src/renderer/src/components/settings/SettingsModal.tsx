@@ -8,6 +8,7 @@ import { AdminInvites } from './AdminInvites';
 import { AdminMembers } from './AdminMembers';
 import { AdminRoles } from './AdminRoles';
 import { AppearanceSettings } from './AppearanceSettings';
+import { EmojiSettings } from './EmojiSettings';
 import { NotificationSettings } from './NotificationSettings';
 import { ProfileSettings } from './ProfileSettings';
 import { StreamSettings } from './StreamSettings';
@@ -20,6 +21,7 @@ export type SettingsPage =
   | 'voice'
   | 'stream'
   | 'notifications'
+  | 'emojis'
   | 'channels'
   | 'roles'
   | 'members'
@@ -71,6 +73,8 @@ export function SettingsModal({
           {item('voice', 'Voz e áudio')}
           {item('stream', 'Transmissão')}
           {item('notifications', 'Notificações')}
+          <div className="settings-nav-section">GRUPO</div>
+          {item('emojis', 'Emojis e figurinhas')}
           {me?.isAdmin && (
             <>
               <div className="settings-nav-section">ADMIN</div>
@@ -98,6 +102,7 @@ export function SettingsModal({
           {page === 'voice' && <VoiceSettings />}
           {page === 'stream' && <StreamSettings />}
           {page === 'notifications' && <NotificationSettings />}
+          {page === 'emojis' && <EmojiSettings />}
           {page === 'channels' && <AdminChannels />}
           {page === 'roles' && <AdminRoles />}
           {page === 'members' && <AdminMembers />}

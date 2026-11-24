@@ -14,15 +14,18 @@ export const EMOJI_GROUPS = [
 ] as const;
 
 export interface EmojiEntry {
+  /** What goes in the text: the emoji, or `:name:` for one of the group's own. */
   emoji: string;
   name: string;
-  /** Index into EMOJI_GROUPS. */
+  /** Index into EMOJI_GROUPS (-1: the group's own). */
   group: number;
   order: number;
   /** Lowercase, no accents. */
   nameKey: string;
   tagKeys: string[];
   shortcodes: string[];
+  /** Image path of one of the group's own emojis. */
+  url?: string;
 }
 
 /** The fields we use from emojibase's `compact.json`. */
@@ -77,6 +80,29 @@ export function buildCatalog(raw: RawEmoji[], shortcodes: RawShortcodes): EmojiE
     });
   }
   return entries.sort((a, b) => a.order - b.order);
+}
+
+const FLAGS_GROUP = EMOJI_GROUPS.indexOf('Bandeiras');
+/** Windows 10's widest single drawing (a family of four) is 1.41 emojis wide. */
+const MAX_WIDTH = 1.45;
+
+/**
+ * The emojis this computer's font can draw, judging by their width: a missing one is as wide as
+ * any missing character, and an unsupported sequence comes out as its parts side by side.
+ * Flags stay either way (Windows draws them as letters).
+ */
+export function onlyDrawable(
+  entries: EmojiEntry[],
+  measure: (text: string) => number,
+): EmojiEntry[] {
+  const whole = measure('😀');
+  const missing = measure('\u{10FFFF}');
+  if (!whole || whole === missing) return entries;
+  return entries.filter((entry) => {
+    const width = measure(entry.emoji);
+    if (width === missing) return false;
+    return entry.group === FLAGS_GROUP || width <= whole * MAX_WIDTH;
+  });
 }
 
 /** Lower is better; -1 = no match. */
@@ -139,9 +165,17 @@ export function topEmojis(usage: EmojiUsage, now: number, limit: number): string
     .slice(0, limit);
 }
 
-/** The most used emojis, filled up with the defaults when there are fewer than `size`. */
-export function quickReactions(usage: EmojiUsage, now: number, size: number): string[] {
-  const picked = topEmojis(usage, now, size);
+/**
+ * The most used emojis, filled up with the defaults when there are fewer than `size`.
+ * `available` leaves out custom ones that were deleted (or are from another account).
+ */
+export function quickReactions(
+  usage: EmojiUsage,
+  now: number,
+  size: number,
+  available: (emoji: string) => boolean = () => true,
+): string[] {
+  const picked = topEmojis(usage, now, MAX_TRACKED).filter(available).slice(0, size);
   for (const emoji of DEFAULT_REACTIONS) {
     if (picked.length >= size) break;
     if (!picked.includes(emoji)) picked.push(emoji);

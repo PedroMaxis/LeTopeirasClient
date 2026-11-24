@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   buildCatalog,
+  onlyDrawable,
   quickReactions,
   recordUse,
   topEmojis,
@@ -9,17 +10,26 @@ import {
   type RawEmoji,
   type RawShortcodes,
 } from './emoji';
+import { isEmojiAvailable, type CustomEmojis } from './custom-emoji';
 import { Store, useStore } from './store';
 
 let loading: Promise<EmojiEntry[]> | null = null;
 
-/** The whole catalog, in its own chunk, fetched the first time anything needs it. */
+/** Leaves out what would show as an empty box or as loose parts on this computer. */
+function drawableHere(catalog: EmojiEntry[]): EmojiEntry[] {
+  const context = document.createElement('canvas').getContext('2d');
+  if (!context) return catalog;
+  context.font = `22px ${getComputedStyle(document.body).fontFamily}`;
+  return onlyDrawable(catalog, (text) => context.measureText(text).width);
+}
+
+/** The catalog, in its own chunk, fetched the first time anything needs it. */
 export function loadEmojiCatalog(): Promise<EmojiEntry[]> {
   loading ??= Promise.all([
     import('emojibase-data/pt/compact.json'),
     import('emojibase-data/en/shortcodes/github.json'),
   ]).then(([compact, github]) =>
-    buildCatalog(compact.default as RawEmoji[], github.default as RawShortcodes),
+    drawableHere(buildCatalog(compact.default as RawEmoji[], github.default as RawShortcodes)),
   );
   // A failed load (it shouldn't, the files are bundled) can be retried on the next use.
   loading.catch(() => (loading = null));
@@ -88,8 +98,11 @@ export function useFrequentEmojis(limit: number): string[] {
 }
 
 /** `size` emojis for the quick reaction spots: the most used, topped up with the defaults. */
-export function useQuickReactions(size: number): string[] {
+export function useQuickReactions(size: number, custom: CustomEmojis): string[] {
   const usage = useStore(usageStore, (s) => s.usage);
   const now = useStore(usageStore, (s) => s.now);
-  return useMemo(() => quickReactions(usage, now, size), [usage, now, size]);
+  return useMemo(
+    () => quickReactions(usage, now, size, (emoji) => isEmojiAvailable(emoji, custom)),
+    [usage, now, size, custom],
+  );
 }

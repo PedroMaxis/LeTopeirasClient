@@ -1,7 +1,11 @@
-import { useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { LIMITS, type Channel } from '@letopeiras/shared';
+import { customEntries } from '../../lib/custom-emoji';
 import { exactShortcode, searchEmojis, shortcodeQueryAt, type EmojiEntry } from '../../lib/emoji';
 import { recordEmojiUse, useEmojiCatalog } from '../../lib/emoji-data';
+import { useStore } from '../../lib/store';
+import { useSession } from '../../state/session';
+import { entryGlyph } from './CustomEmoji';
 import { useMentionAutocomplete } from './MentionSuggestions';
 
 const MAX_SUGGESTIONS = 8;
@@ -16,6 +20,7 @@ function useEmojiAutocomplete(options: {
   setValue(value: string): void;
   input: RefObject<HTMLTextAreaElement | null>;
 }) {
+  const { chat } = useSession();
   const { value, setValue, input } = options;
   const [cursor, setCursor] = useState(0);
   const [selected, setSelected] = useState({ query: '', index: 0 });
@@ -24,7 +29,12 @@ function useEmojiAutocomplete(options: {
 
   const typed = shortcodeQueryAt(value, cursor);
   // Starts fetching the data the first time a ":xx" is typed.
-  const catalog = useEmojiCatalog(typed !== null);
+  const builtIn = useEmojiCatalog(typed !== null);
+  const custom = useStore(chat.store, (s) => s.emojis);
+  const catalog = useMemo(
+    () => builtIn && [...customEntries(Object.values(custom), 'emoji'), ...builtIn],
+    [builtIn, custom],
+  );
   const active = typed && !typed.closed && typed.start !== dismissedAt ? typed : null;
   const activeQuery = active?.query ?? null;
   const candidates =
@@ -89,7 +99,7 @@ function useEmojiAutocomplete(options: {
           onMouseEnter={() => active && setSelected({ query: active.query, index: i })}
           onClick={() => pick(entry)}
         >
-          <span className="emoji-suggestion-glyph">{entry.emoji}</span>
+          <span className="emoji-suggestion-glyph">{entryGlyph(entry)}</span>
           <span className="mention-option-name">:{entry.shortcodes[0] ?? entry.name}:</span>
           <span className="mention-option-username">{entry.name}</span>
         </button>

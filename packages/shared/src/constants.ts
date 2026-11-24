@@ -28,7 +28,21 @@ export const LIMITS = {
   /** Songs waiting in a voice room's queue (the one playing isn't counted). */
   musicQueue: 50,
   musicSearchMax: 200,
+  /** The group's own emojis and stickers. */
+  customEmojis: 100,
+  customStickers: 50,
+  customEmojiNameMin: 2,
+  customEmojiNameMax: 32,
+  customEmojiMaxBytes: 5 * 1024 * 1024,
 } as const;
+
+/** `:name:` as one of the group's emojis appears in text. Group 1 is the name. */
+export const CUSTOM_EMOJI_PATTERN = /:([a-z0-9_]{2,32}):/;
+
+/** The name when `text` is exactly one `:name:`, else null. */
+export function customEmojiName(text: string): string | null {
+  return new RegExp(`^${CUSTOM_EMOJI_PATTERN.source}$`).exec(text)?.[1] ?? null;
+}
 
 // One emoji: pictographs plus the joiners, variation selectors, skin tones and keycaps that
 // build composite ones (👍🏽, ❤️, 👨‍👩‍👧, 1️⃣), or a flag (two regional indicators, or 🏴 plus tag characters for England, Scotland and Wales).

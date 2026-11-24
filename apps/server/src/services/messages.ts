@@ -1,4 +1,5 @@
 import {
+  customEmojiName,
   isReactionEmoji,
   LIMITS,
   mentionsEveryone,
@@ -26,6 +27,7 @@ import {
   updateMessageContent,
 } from '../repo/messages';
 import { claimAttachments, attachmentHashes } from '../repo/attachments';
+import { findCustomEmojiByName } from '../repo/custom-emojis';
 import { markRead } from '../repo/read-state';
 import { findUserByUsername } from '../repo/users';
 import { canAccess, requireAccess } from './access';
@@ -130,6 +132,12 @@ export function removeMessage(
   return { message, hashes };
 }
 
+/** `:name:` of one of the group's emojis (stickers aren't reactions). */
+function isCustomEmoji(db: Db, text: string): boolean {
+  const name = customEmojiName(text);
+  return name !== null && findCustomEmojiByName(db, name)?.kind === 'emoji';
+}
+
 /**
  * Adds or removes the user's `emoji` on a message they can see. Returns the message and
  * its reactions now, or null when nothing changed (already there / not there).
@@ -141,7 +149,10 @@ export function react(
   emoji: string,
   add: boolean,
 ): { message: Message; reactions: Reaction[] } | null {
-  if (!isReactionEmoji(emoji)) throw badRequest('Reação precisa ser um emoji', 'invalid_emoji');
+  // Taking one back works for anything, so a deleted custom emoji doesn't stay stuck.
+  if (add && !isReactionEmoji(emoji) && !isCustomEmoji(db, emoji)) {
+    throw badRequest('Reação precisa ser um emoji', 'invalid_emoji');
+  }
   const message = requireMessage(db, user, messageId);
   const changed = db.transaction(() => {
     if (!add) return removeReaction(db, messageId, user.id, emoji);

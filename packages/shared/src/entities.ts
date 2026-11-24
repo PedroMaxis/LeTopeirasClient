@@ -87,6 +87,19 @@ export const attachmentSchema = z.object({
 });
 export type Attachment = z.infer<typeof attachmentSchema>;
 
+/** One of the group's own emojis (or stickers), written as `:name:`. */
+export const customEmojiSchema = z.object({
+  id: idSchema,
+  /** Lowercase letters, digits and "_"; unique among emojis and stickers. */
+  name: z.string(),
+  /** A sticker is sent on its own and shown large; it can't be a reaction. */
+  kind: z.enum(['emoji', 'sticker']),
+  /** Path on our server (`/files/<hash>.webp`). */
+  url: z.string(),
+  createdBy: idSchema.nullable(),
+});
+export type CustomEmoji = z.infer<typeof customEmojiSchema>;
+
 export const messageSchema = z.object({
   id: idSchema,
   channelId: idSchema,

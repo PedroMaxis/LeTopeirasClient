@@ -242,4 +242,21 @@ export const migrations: Migration[] = [
       CREATE INDEX messages_pinned ON messages (channel_id, pinned_at) WHERE pinned_at IS NOT NULL;
     `,
   },
+  {
+    version: 12,
+    name: 'custom-emojis',
+    sql: `
+      -- The group's own emojis and stickers, written as :name: in messages and reactions.
+      -- The file is uploads/<hash[0..2]>/<hash>.webp, like attachments.
+      CREATE TABLE custom_emojis (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT    NOT NULL UNIQUE,
+        kind       TEXT    NOT NULL CHECK (kind IN ('emoji', 'sticker')),
+        hash       TEXT    NOT NULL,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX custom_emojis_hash ON custom_emojis (hash);
+    `,
+  },
 ];

@@ -96,6 +96,17 @@ export function Composer({ channel, onEscape }: { channel: Channel; onEscape(): 
     mentions.reset();
   };
 
+  /** A sticker goes out right away on its own; what was being typed stays. */
+  const sendSticker = (name: string) => {
+    chat.sendMessage(
+      channel.id,
+      `:${name}:`,
+      reply ? { replyToId: reply.messageId, replyPing: reply.ping } : undefined,
+    );
+    if (reply) cancelReply();
+    setEmojiOpen(false);
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mentions.onKeyDown(e)) return;
     // Shift+Esc (mark everything as read) is handled by the layout.
@@ -194,7 +205,13 @@ export function Composer({ channel, onEscape }: { channel: Channel; onEscape(): 
           active={emojiOpen}
           onClick={() => setEmojiOpen((open) => !open)}
         />
-        {emojiOpen && <EmojiPicker onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />}
+        {emojiOpen && (
+          <EmojiPicker
+            onPick={insertEmoji}
+            onSticker={sendSticker}
+            onClose={() => setEmojiOpen(false)}
+          />
+        )}
       </div>
       <TypingIndicator channelId={channel.id} />
     </div>
