@@ -113,7 +113,9 @@ export function Mole({
       },
       dive() {
         return new Promise<void>((resolve) => {
-          if (!ctx.current || reducedMotion()) return resolve();
+          if (!ctx.current || reducedMotion() || document.hidden) return resolve();
+          // Logging in waits for this, and a covered or hidden window gets no animation frames.
+          setTimeout(resolve, 1000);
           ctx.current.add(() => {
             gsap
               .timeline({ onComplete: resolve })
