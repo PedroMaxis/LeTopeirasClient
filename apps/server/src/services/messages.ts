@@ -12,14 +12,17 @@ import { expectRow, type Db } from '../db';
 import { badRequest, forbidden, notFound } from '../lib/errors';
 import {
   addReaction,
+  countPins,
   countReactionEmojis,
   createMessage,
   deleteMessage,
   findMessage,
   hasReactionEmoji,
   listMessages,
+  listPins,
   listReactions,
   removeReaction,
+  setPinned,
   updateMessageContent,
 } from '../repo/messages';
 import { claimAttachments, attachmentHashes } from '../repo/attachments';
@@ -151,6 +154,26 @@ export function react(
     return addReaction(db, messageId, user.id, emoji);
   })();
   return changed ? { message, reactions: listReactions(db, messageId) } : null;
+}
+
+/**
+ * Pins or unpins a message (anyone who sees the channel can). Returns it, or null when it
+ * already was in that state.
+ */
+export function pinMessage(db: Db, user: User, messageId: number, pinned: boolean): Message | null {
+  const message = requireMessage(db, user, messageId);
+  if (pinned && !message.pinnedAt && countPins(db, message.channelId) >= LIMITS.pinsPerChannel) {
+    throw badRequest(
+      `Esse canal já tem ${LIMITS.pinsPerChannel} mensagens fixadas. Desafixe alguma antes.`,
+      'too_many_pins',
+    );
+  }
+  return setPinned(db, messageId, pinned) ? expectRow(findMessage(db, messageId)) : null;
+}
+
+export function pinnedMessages(db: Db, user: User, channelId: number): Message[] {
+  requireTextChannel(db, user, channelId);
+  return listPins(db, channelId);
 }
 
 export function messageHistory(

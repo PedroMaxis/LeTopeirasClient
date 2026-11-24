@@ -9,6 +9,7 @@ import {
   type Category,
   type Channel,
   type MessageHistoryResponse,
+  type PinsResponse,
   type SearchResponse,
 } from '@letopeiras/shared';
 import type { FastifyInstance } from 'fastify';
@@ -23,7 +24,7 @@ import {
   updateCategory,
 } from '../../repo/categories';
 import { createChannel, deleteChannel, findChannel, updateChannel } from '../../repo/channels';
-import { messageHistory } from '../../services/messages';
+import { messageHistory, pinnedMessages } from '../../services/messages';
 import { search } from '../../services/search';
 import { getAdmin, getAuth, requireAuth, type AppContext } from '../context';
 import { applyPermissionChange } from '../permissions';
@@ -85,6 +86,12 @@ export function channelRoutes(app: FastifyInstance, ctx: AppContext): void {
       return messageHistory(db, user, id, parse(messageHistoryQuerySchema, request.query));
     },
   );
+
+  app.get('/channels/:id/pins', { preHandler }, async (request): Promise<PinsResponse> => {
+    const { user } = getAuth(request);
+    const { id } = parse(idParamsSchema, request.params);
+    return { messages: pinnedMessages(db, user, id) };
+  });
 
   app.get('/search', { preHandler }, async (request): Promise<SearchResponse> => {
     const { user } = getAuth(request);

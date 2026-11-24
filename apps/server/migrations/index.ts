@@ -234,4 +234,12 @@ export const migrations: Migration[] = [
       ALTER TABLE users ADD COLUMN disabled_at INTEGER;
     `,
   },
+  {
+    version: 11,
+    name: 'pinned-messages',
+    sql: `
+      ALTER TABLE messages ADD COLUMN pinned_at INTEGER;
+      CREATE INDEX messages_pinned ON messages (channel_id, pinned_at) WHERE pinned_at IS NOT NULL;
+    `,
+  },
 ];

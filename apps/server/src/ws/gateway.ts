@@ -25,6 +25,7 @@ import { authenticate } from '../services/auth';
 import {
   editMessage,
   markChannelRead,
+  pinMessage,
   react,
   removeMessage,
   requireTextChannel,
@@ -428,6 +429,17 @@ export class Gateway {
           data: { channelId: message.channelId, messageId: message.id },
         });
         if (hashes.length) this.deps.onFilesReleased?.(hashes);
+        return;
+      }
+
+      case 'message.pin':
+      case 'message.unpin': {
+        const message = pinMessage(db, user, event.data.messageId, event.type === 'message.pin');
+        if (!message) return;
+        this.broadcastToChannel(requireTextChannel(db, user, message.channelId), {
+          type: 'message.updated',
+          data: { message },
+        });
         return;
       }
 

@@ -15,6 +15,7 @@ import { usePersonMenu } from '../PersonMenu';
 import { Avatar } from '../ui/Avatar';
 import { useContextMenu } from '../ui/ContextMenu';
 import { IconButton } from '../ui/controls';
+import { Icon } from '../ui/Icon';
 import { Attachments } from './Attachments';
 import { Embeds } from './Embeds';
 import { EmojiPicker } from './EmojiPicker';
@@ -148,6 +149,10 @@ export function MessageItem({ message, grouped }: Props) {
         label: 'Copiar texto',
         onSelect: () => void navigator.clipboard.writeText(message.content),
       },
+      {
+        label: message.pinnedAt === null ? 'Fixar mensagem' : 'Desafixar mensagem',
+        onSelect: () => chat.setPinned(message.id, message.pinnedAt === null),
+      },
       canDelete && { separator: true },
       canDelete && {
         label: 'Apagar mensagem',
@@ -243,6 +248,11 @@ export function MessageItem({ message, grouped }: Props) {
           <Attachments attachments={message.attachments} />
         )}
         {!editing && message.embeds.length > 0 && <Embeds embeds={message.embeds} />}
+        {message.pinnedAt !== null && (
+          <div className="message-pinned" title={`Fixada em ${formatFull(message.pinnedAt)}`}>
+            <Icon name="pin" size={12} /> Fixada
+          </div>
+        )}
         {message.reactions.length > 0 && <Reactions message={message} />}
       </div>
       {!editing && (

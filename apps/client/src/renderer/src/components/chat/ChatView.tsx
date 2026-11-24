@@ -12,10 +12,14 @@ import { MessageList, type MessageListHandle } from './MessageList';
 export function ChatView({
   channel,
   onSearch,
+  pinsOpen,
+  onTogglePins,
 }: {
   channel: Channel;
   /** Enter in the search box. */
   onSearch(query: string): void;
+  pinsOpen: boolean;
+  onTogglePins(): void;
 }) {
   const showMembers = useStore(settings, (s) => s.showMembers);
   const silenced = useStore(settings, (s) => s.channelNotify[channel.id] === 'none');
@@ -88,6 +92,13 @@ export function ChatView({
             <Icon name="search" size={16} />
           </label>
           {bellMenu.menu}
+          <IconButton
+            icon="pin"
+            size={22}
+            label="Mensagens fixadas"
+            active={pinsOpen}
+            onClick={onTogglePins}
+          />
           <IconButton
             icon={silenced ? 'bellOff' : 'bell'}
             size={22}

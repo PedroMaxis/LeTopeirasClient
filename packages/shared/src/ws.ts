@@ -53,6 +53,9 @@ export const clientEventSchema = z.discriminatedUnion('type', [
     data: z.object({ messageId: idSchema, content: messageContentSchema }),
   }),
   z.object({ type: z.literal('message.delete'), data: z.object({ messageId: idSchema }) }),
+  /** Answered with `message.updated` to everyone who sees the channel. */
+  z.object({ type: z.literal('message.pin'), data: z.object({ messageId: idSchema }) }),
+  z.object({ type: z.literal('message.unpin'), data: z.object({ messageId: idSchema }) }),
   z.object({ type: z.literal('typing.start'), data: z.object({ channelId: idSchema }) }),
   z.object({
     type: z.literal('channel.read'),

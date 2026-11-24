@@ -177,6 +177,10 @@ export const messageHistoryResponseSchema = z.object({
 });
 export type MessageHistoryResponse = z.infer<typeof messageHistoryResponseSchema>;
 
+/** GET /channels/:id/pins: newest pin first. */
+export const pinsResponseSchema = z.object({ messages: z.array(messageSchema) });
+export type PinsResponse = z.infer<typeof pinsResponseSchema>;
+
 /** GET /search: words (all of them, as prefixes, accents ignored) in the channels you can see. */
 export const searchQuerySchema = z.object({
   q: z.string().trim().min(1).max(200),

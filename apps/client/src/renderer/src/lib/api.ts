@@ -13,7 +13,9 @@ import {
   messageHistoryResponseSchema,
   musicSearchResponseSchema,
   passwordResetResponseSchema,
+  pinsResponseSchema,
   searchResponseSchema,
+  type PinsResponse,
   type MessageHistoryResponse,
   type MusicVideo,
   type PasswordResetResponse,
@@ -163,6 +165,9 @@ export class Api {
     messageHistoryResponseSchema.parse(
       await this.call('GET', `/channels/${channelId}/messages${before ? `?before=${before}` : ''}`),
     );
+
+  pins = async (channelId: number): Promise<PinsResponse> =>
+    pinsResponseSchema.parse(await this.call('GET', `/channels/${channelId}/pins`));
 
   search = async (query: SearchQuery): Promise<SearchResponse> => {
     const params = new URLSearchParams();

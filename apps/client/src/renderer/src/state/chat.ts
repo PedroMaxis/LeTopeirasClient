@@ -16,6 +16,7 @@ import { errorMessage, type Api } from '../lib/api';
 import { isUnread } from '../lib/channels';
 import { Gateway, type GatewayStatus } from '../lib/gateway';
 import { notifyMessage } from '../lib/notify';
+import { updatePins } from '../lib/pins';
 import { canAccess } from '../lib/roles';
 import type { ScrollAnchor } from '../lib/scroll';
 import { Store } from '../lib/store';
@@ -79,6 +80,8 @@ export interface ChatState {
   /** Unread messages that mention us, per channel. */
   mentionCounts: Record<number, number>;
   messages: Record<number, ChannelMessages>;
+  /** Pinned messages of the channels whose pins were opened, newest pin first. */
+  pins: Record<number, Message[]>;
   pending: PendingMessage[];
   /** channelId → userId → expiry timestamp. */
   typing: Record<number, Record<number, number>>;
@@ -108,6 +111,7 @@ export class ChatClient {
     readStates: {},
     mentionCounts: {},
     messages: {},
+    pins: {},
     pending: [],
     typing: {},
   });
@@ -227,6 +231,19 @@ export class ChatClient {
     this.sendOrWarn({ type: 'message.delete', data: { messageId } });
   }
 
+  setPinned(messageId: number, pinned: boolean): void {
+    this.sendOrWarn({ type: pinned ? 'message.pin' : 'message.unpin', data: { messageId } });
+  }
+
+  async loadPins(channelId: number): Promise<void> {
+    try {
+      const { messages } = await this.api.pins(channelId);
+      this.store.set((s) => ({ pins: { ...s.pins, [channelId]: messages } }));
+    } catch (err) {
+      showToast(`Não foi possível carregar as fixadas: ${errorMessage(err)}`);
+    }
+  }
+
   startTyping(channelId: number): void {
     const now = Date.now();
     if (now - (this.lastTypingSent.get(channelId) ?? 0) < TYPING_SEND_INTERVAL_MS) return;
@@ -320,6 +337,7 @@ export class ChatClient {
           readStates: Object.fromEntries(readStates.map((r) => [r.channelId, r.lastReadMessageId])),
           mentionCounts: Object.fromEntries(mentions.map((m) => [m.channelId, m.count])),
           messages: {},
+          pins: {},
           typing: {},
           // In-flight messages may or may not have reached the server; resending them
           // automatically could duplicate them, so the user decides.
@@ -398,6 +416,7 @@ export class ChatClient {
                 : m,
           ),
         );
+        this.updatePins(message.channelId, (pins) => updatePins(pins, message));
         return;
       }
 
@@ -417,6 +436,7 @@ export class ChatClient {
             .filter((m) => m.id !== messageId)
             .map((m) => (m.replyToId === messageId ? { ...m, replyTo: null } : m)),
         );
+        this.updatePins(channelId, (pins) => pins.filter((m) => m.id !== messageId));
         this.store.set((s) => ({
           channels: s.channels.map((c) => {
             if (c.id !== channelId || c.lastMessageId !== messageId) return c;
@@ -579,6 +599,12 @@ export class ChatClient {
     const current = this.store.get().messages[channelId];
     if (current)
       this.setChannelMessages(channelId, { ...current, messages: update(current.messages) });
+  }
+
+  /** Only touches pins that were already loaded. */
+  private updatePins(channelId: number, update: (pins: Message[]) => Message[]): void {
+    const current = this.store.get().pins[channelId];
+    if (current) this.store.set((s) => ({ pins: { ...s.pins, [channelId]: update(current) } }));
   }
 
   private pruneTyping(): void {

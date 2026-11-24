@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Message } from '@letopeiras/shared';
 import { errorMessage } from '../../lib/api';
-import { formatTimestamp } from '../../lib/format';
-import { renderMarkdown } from '../../lib/markdown';
-import { nameColor } from '../../lib/roles';
 import { useStore } from '../../lib/store';
 import { useSession } from '../../state/session';
-import { Avatar } from '../ui/Avatar';
 import { IconButton } from '../ui/controls';
 import { Icon } from '../ui/Icon';
+import { MessagePreview } from './MessagePreview';
 
 export interface SearchRequest {
   query: string;
@@ -37,8 +34,6 @@ export function SearchPanel(props: {
   onClose(): void;
 }) {
   const { api, chat } = useSession();
-  const users = useStore(chat.store, (s) => s.users);
-  const roles = useStore(chat.store, (s) => s.roles);
   const channels = useStore(chat.store, (s) => s.channels);
   const { query, channelId } = props.request;
   const key = `${channelId ?? 'all'}:${query}`;
@@ -116,31 +111,14 @@ export function SearchPanel(props: {
             <p>Nada encontrado para “{query}”.</p>
           </div>
         )}
-        {current?.messages.map((message) => {
-          const author = users[message.authorId];
-          return (
-            <button
-              type="button"
-              key={message.id}
-              className="search-result"
-              onClick={() => props.onOpen(message)}
-            >
-              <div className="search-result-channel"># {channelName(message.channelId)}</div>
-              <div className="search-result-row">
-                <Avatar user={author} size={32} />
-                <div className="search-result-body">
-                  <div className="message-header">
-                    <span className="message-author" style={{ color: nameColor(author, roles) }}>
-                      {author?.displayName ?? 'Alguém'}
-                    </span>
-                    <span className="message-time">{formatTimestamp(message.createdAt)}</span>
-                  </div>
-                  <div className="message-content">{renderMarkdown(message.content)}</div>
-                </div>
-              </div>
-            </button>
-          );
-        })}
+        {current?.messages.map((message) => (
+          <MessagePreview
+            key={message.id}
+            message={message}
+            label={`# ${channelName(message.channelId)}`}
+            onOpen={() => props.onOpen(message)}
+          />
+        ))}
         {current?.hasMore && (
           <button
             type="button"

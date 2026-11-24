@@ -109,6 +109,8 @@ export const messageSchema = z.object({
   embeds: z.array(embedSchema).default([]),
   /** Images sent with the message (it may have no text then). */
   attachments: z.array(attachmentSchema).default([]),
+  /** When it was pinned to the channel (epoch ms); null if it isn't. */
+  pinnedAt: z.number().int().nullable().default(null),
 });
 export type Message = z.infer<typeof messageSchema>;
 

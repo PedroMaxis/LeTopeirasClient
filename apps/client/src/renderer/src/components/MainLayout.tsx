@@ -10,6 +10,7 @@ import { useSession } from '../state/session';
 import { ChannelSidebar } from './sidebar/ChannelSidebar';
 import { ChatView } from './chat/ChatView';
 import { jumpToMessage } from './chat/events';
+import { PinsPanel } from './chat/PinsPanel';
 import { SearchPanel, type SearchRequest } from './chat/SearchPanel';
 import { MemberList } from './MemberList';
 import { MusicPlayer } from './music/MusicPlayer';
@@ -64,6 +65,7 @@ export function MainLayout() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [search, setSearch] = useState<SearchRequest | null>(null);
+  const [pinsOpen, setPinsOpen] = useState(false);
   // Focus mode: only on the voice stage, only in memory.
   const [focusMode, setFocusMode] = useState(false);
 
@@ -266,6 +268,11 @@ export function MainLayout() {
             <ChatView
               channel={channel}
               onSearch={(query) => setSearch({ query, channelId: search?.channelId ?? null })}
+              pinsOpen={pinsOpen && !search}
+              onTogglePins={() => {
+                setPinsOpen(search !== null || !pinsOpen);
+                setSearch(null);
+              }}
             />
             {search ? (
               <SearchPanel
@@ -278,6 +285,8 @@ export function MainLayout() {
                 }}
                 onClose={() => setSearch(null)}
               />
+            ) : pinsOpen ? (
+              <PinsPanel channel={channel} onClose={() => setPinsOpen(false)} />
             ) : (
               showMembers && <MemberList />
             )}

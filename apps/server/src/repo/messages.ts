@@ -23,6 +23,7 @@ interface MessageRow {
   reply_author_id: number | null;
   reply_content: string | null;
   embeds: string | null;
+  pinned_at: number | null;
 }
 
 const embedsSchema = z.array(embedSchema);
@@ -67,6 +68,7 @@ const toMessage = (
   reactions,
   embeds: parseEmbeds(row.embeds),
   attachments,
+  pinnedAt: row.pinned_at,
 });
 
 // The replied-to message comes along as a snippet (null once it's deleted).
@@ -109,14 +111,48 @@ export function searchMessages(
       options.limit + 1,
     );
   const hasMore = rows.length > options.limit;
-  const page = rows.slice(0, options.limit);
-  const ids = page.map((r) => r.id);
+  return { messages: toMessages(db, rows.slice(0, options.limit)), hasMore };
+}
+
+/** Rows with everything that lives in other tables (reactions, images), in the same order. */
+function toMessages(db: Db, rows: MessageRow[]): Message[] {
+  const ids = rows.map((r) => r.id);
   const reactions = reactionsOf(db, ids);
   const attachments = attachmentsOf(db, ids);
-  return {
-    messages: page.map((r) => toMessage(r, reactions.get(r.id), attachments.get(r.id))),
-    hasMore,
-  };
+  return rows.map((r) => toMessage(r, reactions.get(r.id), attachments.get(r.id)));
+}
+
+/** A channel's pinned messages, newest pin first. */
+export function listPins(db: Db, channelId: number): Message[] {
+  const rows = db
+    .prepare<[number], MessageRow>(
+      `${SELECT_MESSAGE} WHERE m.channel_id = ? AND m.pinned_at IS NOT NULL
+       ORDER BY m.pinned_at DESC, m.id DESC`,
+    )
+    .all(channelId);
+  return toMessages(db, rows);
+}
+
+export function countPins(db: Db, channelId: number): number {
+  return expectRow(
+    db
+      .prepare<[number], { n: number }>(
+        'SELECT COUNT(*) AS n FROM messages WHERE channel_id = ? AND pinned_at IS NOT NULL',
+      )
+      .get(channelId),
+  ).n;
+}
+
+/** Pins or unpins; false if the message already was (or wasn't). */
+export function setPinned(db: Db, id: number, pinned: boolean): boolean {
+  return (
+    db
+      .prepare(
+        `UPDATE messages SET pinned_at = ?
+         WHERE id = ? AND pinned_at IS ${pinned ? 'NULL' : 'NOT NULL'}`,
+      )
+      .run(pinned ? Date.now() : null, id).changes === 1
+  );
 }
 
 /** Reactions of these messages: emojis by first use, users in the order they reacted. */
@@ -224,7 +260,7 @@ export function createMessage(
 
 export function findMessage(db: Db, id: number): Message | undefined {
   const row = db.prepare<[number], MessageRow>(`${SELECT_MESSAGE} WHERE m.id = ?`).get(id);
-  return row && toMessage(row, listReactions(db, id), attachmentsOf(db, [id]).get(id));
+  return row && toMessages(db, [row])[0];
 }
 
 export function updateMessageContent(
@@ -263,14 +299,7 @@ export function listMessages(
     )
     .all(channelId, options.before ?? Number.MAX_SAFE_INTEGER, options.limit + 1);
   const hasMore = rows.length > options.limit;
-  const page = rows.slice(0, options.limit).reverse();
-  const ids = page.map((r) => r.id);
-  const reactions = reactionsOf(db, ids);
-  const attachments = attachmentsOf(db, ids);
-  return {
-    messages: page.map((r) => toMessage(r, reactions.get(r.id), attachments.get(r.id))),
-    hasMore,
-  };
+  return { messages: toMessages(db, rows.slice(0, options.limit).reverse()), hasMore };
 }
 
 /** Unread messages mentioning `userId` (by name or @todos, written by someone else), per channel. */

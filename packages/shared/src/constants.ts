@@ -16,6 +16,7 @@ export const LIMITS = {
   historyPageMax: 100,
   /** Different emojis on one message (adding one that's already there is always fine). */
   reactionsPerMessage: 20,
+  pinsPerChannel: 50,
   /** Characters of the original message quoted in a reply. */
   replySnippetMax: 200,
   searchPageDefault: 25,

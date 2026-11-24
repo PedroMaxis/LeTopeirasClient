@@ -1850,6 +1850,16 @@ a:hover {
   font-size: 11px;
 }
 
+.message-pinned {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .message.pending .message-content {
   color: var(--text-muted);
 }
@@ -2281,7 +2291,25 @@ a:hover {
   padding: 8px 12px 12px;
 }
 
+.search-result-wrap {
+  position: relative;
+  flex: none;
+}
+
+.search-result-actions {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  opacity: 0;
+}
+
+.search-result-wrap:hover .search-result-actions,
+.search-result-actions:focus-within {
+  opacity: 1;
+}
+
 .search-result {
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 4px;
