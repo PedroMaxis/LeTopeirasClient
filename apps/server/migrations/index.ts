@@ -259,4 +259,33 @@ export const migrations: Migration[] = [
       CREATE INDEX custom_emojis_hash ON custom_emojis (hash);
     `,
   },
+  {
+    version: 13,
+    name: 'polls',
+    sql: `
+      -- A poll belongs to a message and goes away with it.
+      CREATE TABLE polls (
+        message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+        question   TEXT    NOT NULL,
+        multiple   INTEGER NOT NULL DEFAULT 0 CHECK (multiple IN (0, 1)),
+        closes_at  INTEGER,
+        closed_at  INTEGER
+      );
+
+      CREATE TABLE poll_options (
+        id         INTEGER PRIMARY KEY,
+        message_id INTEGER NOT NULL REFERENCES polls(message_id) ON DELETE CASCADE,
+        position   INTEGER NOT NULL,
+        text       TEXT    NOT NULL
+      );
+      CREATE INDEX poll_options_message ON poll_options (message_id);
+
+      CREATE TABLE poll_votes (
+        option_id  INTEGER NOT NULL REFERENCES poll_options(id) ON DELETE CASCADE,
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (option_id, user_id)
+      );
+    `,
+  },
 ];

@@ -34,6 +34,11 @@ export const LIMITS = {
   customEmojiNameMin: 2,
   customEmojiNameMax: 32,
   customEmojiMaxBytes: 5 * 1024 * 1024,
+  pollQuestionMax: 200,
+  pollOptionsMin: 2,
+  pollOptionsMax: 10,
+  pollOptionMax: 80,
+  pollMaxHours: 24 * 30,
 } as const;
 
 /** `:name:` as one of the group's emojis appears in text. Group 1 is the name. */

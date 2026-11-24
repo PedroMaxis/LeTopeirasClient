@@ -33,6 +33,7 @@ import {
   sendMessage,
 } from '../services/messages';
 import { notInRoom, type MusicStore } from '../services/music';
+import { endPoll, sendPoll, votePoll } from '../services/polls';
 import type { VoiceStateStore } from '../services/voice-state';
 import type { YouTubeService } from '../services/youtube';
 
@@ -381,8 +382,12 @@ export class Gateway {
     const isMessageEvent =
       event.type === 'message.send' ||
       event.type === 'message.edit' ||
-      event.type === 'message.delete';
-    const isReaction = event.type === 'reaction.add' || event.type === 'reaction.remove';
+      event.type === 'message.delete' ||
+      event.type === 'poll.create';
+    const isReaction =
+      event.type === 'reaction.add' ||
+      event.type === 'reaction.remove' ||
+      event.type === 'poll.vote';
     const limiter = isMessageEvent
       ? this.messageLimiter
       : isReaction
@@ -441,6 +446,31 @@ export class Gateway {
         this.broadcastToChannel(requireTextChannel(db, user, message.channelId), {
           type: 'message.updated',
           data: { message },
+        });
+        return;
+      }
+
+      case 'poll.create': {
+        const message = sendPoll(db, user, event.data);
+        this.broadcastToChannel(requireTextChannel(db, user, message.channelId), {
+          type: 'message.created',
+          data: { message },
+        });
+        return;
+      }
+
+      case 'poll.vote':
+      case 'poll.close': {
+        const { messageId } = event.data;
+        const result =
+          event.type === 'poll.vote'
+            ? votePoll(db, user, messageId, event.data.optionIds)
+            : endPoll(db, user, messageId);
+        if (!result) return;
+        const { message, poll } = result;
+        this.broadcastToChannel(requireTextChannel(db, user, message.channelId), {
+          type: 'message.poll',
+          data: { channelId: message.channelId, messageId, poll },
         });
         return;
       }

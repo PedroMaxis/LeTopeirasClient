@@ -96,7 +96,7 @@ export function sendMessage(
 }
 
 /** A message in a channel `user` can open (losing access also hides your old messages). */
-function requireMessage(db: Db, user: User, messageId: number): Message {
+export function requireMessage(db: Db, user: User, messageId: number): Message {
   const message = findMessage(db, messageId);
   if (!message) throw notFound('Mensagem não encontrada');
   requireAccess(db, user, message.channelId);
@@ -107,6 +107,7 @@ function requireMessage(db: Db, user: User, messageId: number): Message {
 export function editMessage(db: Db, user: User, messageId: number, content: string): Message {
   const message = requireMessage(db, user, messageId);
   if (message.authorId !== user.id) throw forbidden('Você só pode editar suas próprias mensagens');
+  if (message.poll) throw forbidden('Uma enquete não pode ser editada');
   const channel = requireTextChannel(db, user, message.channelId);
   const mentionIds = resolveMentions(db, user, channel, content);
   return expectRow(

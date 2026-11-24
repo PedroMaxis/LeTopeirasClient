@@ -1850,6 +1850,156 @@ a:hover {
   font-size: 11px;
 }
 
+/* Polls (components/chat/PollView.tsx, PollDialog.tsx) */
+.poll {
+  width: 100%;
+  max-width: 440px;
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg-side);
+}
+
+.poll-question {
+  color: var(--text-head);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.poll-hint,
+.poll-footer {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.poll-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.poll-option {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.poll-option:not(:disabled):hover {
+  border-color: var(--line);
+}
+
+/* Results stay readable after it closes. */
+.poll-option:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.poll-option.mine {
+  border-color: var(--accent);
+}
+
+.poll-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--bg-sel);
+  transition: width 0.25s ease-out;
+}
+
+.poll-option.mine .poll-bar,
+.poll-option.winner .poll-bar {
+  background: rgba(240, 120, 42, 0.28);
+}
+
+.poll-mark {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 2px solid var(--text-muted);
+  border-radius: 50%;
+}
+
+.poll-mark.square {
+  border-radius: 4px;
+}
+
+.poll-option.mine .poll-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.poll-text {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.poll-option.winner .poll-text {
+  color: var(--text-head);
+  font-weight: 700;
+}
+
+.poll-count {
+  position: relative;
+  flex: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.modal.poll-dialog {
+  width: 460px;
+  max-width: calc(100% - 32px);
+}
+
+.poll-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 24px 8px;
+  overflow-y: auto;
+}
+
+.poll-dialog-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.poll-dialog-option {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.poll-dialog-option .input {
+  flex: 1;
+}
+
+.poll-dialog-add {
+  align-self: flex-start;
+}
+
+.poll-dialog-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 .message-pinned {
   display: flex;
   align-items: center;

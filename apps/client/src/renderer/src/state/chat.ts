@@ -239,6 +239,19 @@ export class ChatClient {
     this.sendOrWarn({ type: pinned ? 'message.pin' : 'message.unpin', data: { messageId } });
   }
 
+  /** False (with a toast) when there's no connection. */
+  createPoll(poll: Extract<ClientEventInput, { type: 'poll.create' }>['data']): boolean {
+    return this.sendOrWarn({ type: 'poll.create', data: poll });
+  }
+
+  votePoll(messageId: number, optionIds: number[]): void {
+    this.sendOrWarn({ type: 'poll.vote', data: { messageId, optionIds } });
+  }
+
+  closePoll(messageId: number): void {
+    this.sendOrWarn({ type: 'poll.close', data: { messageId } });
+  }
+
   async loadPins(channelId: number): Promise<void> {
     try {
       const { messages } = await this.api.pins(channelId);
@@ -434,6 +447,15 @@ export class ChatClient {
         return;
       }
 
+      case 'message.poll': {
+        const { channelId, messageId, poll } = event.data;
+        const update = (list: Message[]) =>
+          list.map((m) => (m.id === messageId ? { ...m, poll } : m));
+        this.updateMessages(channelId, update);
+        this.updatePins(channelId, update);
+        return;
+      }
+
       case 'message.deleted': {
         const { channelId, messageId } = event.data;
         // Replies to it stay, showing "Mensagem original apagada".
@@ -601,8 +623,10 @@ export class ChatClient {
     this.sendOrWarn(event);
   }
 
-  private sendOrWarn(event: Parameters<Gateway['send']>[0]): void {
-    if (!this.gateway.send(event)) showToast('Sem conexão com o servidor. Tente de novo.');
+  private sendOrWarn(event: Parameters<Gateway['send']>[0]): boolean {
+    const sent = this.gateway.send(event);
+    if (!sent) showToast('Sem conexão com o servidor. Tente de novo.');
+    return sent;
   }
 
   private updatePending(nonce: string, patch: Partial<PendingMessage>): void {

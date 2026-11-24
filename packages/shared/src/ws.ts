@@ -8,6 +8,7 @@ import {
   idSchema,
   messageSchema,
   musicChannelStateSchema,
+  pollSchema,
   presenceStatusSchema,
   reactionSchema,
   readStateSchema,
@@ -59,6 +60,30 @@ export const clientEventSchema = z.discriminatedUnion('type', [
   /** Answered with `message.updated` to everyone who sees the channel. */
   z.object({ type: z.literal('message.pin'), data: z.object({ messageId: idSchema }) }),
   z.object({ type: z.literal('message.unpin'), data: z.object({ messageId: idSchema }) }),
+  /** Answered with `message.created` (no nonce: polls have no optimistic copy). */
+  z.object({
+    type: z.literal('poll.create'),
+    data: z.object({
+      channelId: idSchema,
+      question: z.string().trim().min(1).max(LIMITS.pollQuestionMax),
+      options: z
+        .array(z.string().trim().min(1).max(LIMITS.pollOptionMax))
+        .min(LIMITS.pollOptionsMin)
+        .max(LIMITS.pollOptionsMax),
+      multiple: z.boolean(),
+      /** null = until closed by hand. */
+      durationHours: z.number().int().min(1).max(LIMITS.pollMaxHours).nullable(),
+    }),
+  }),
+  /** All the options voted for (replaces the previous vote; empty takes it back). */
+  z.object({
+    type: z.literal('poll.vote'),
+    data: z.object({
+      messageId: idSchema,
+      optionIds: z.array(idSchema).max(LIMITS.pollOptionsMax),
+    }),
+  }),
+  z.object({ type: z.literal('poll.close'), data: z.object({ messageId: idSchema }) }),
   z.object({ type: z.literal('typing.start'), data: z.object({ channelId: idSchema }) }),
   z.object({
     type: z.literal('channel.read'),
@@ -151,6 +176,11 @@ export const serverEventSchema = z.discriminatedUnion('type', [
       messageId: idSchema,
       reactions: z.array(reactionSchema),
     }),
+  }),
+  /** Someone voted, or the poll was closed. */
+  z.object({
+    type: z.literal('message.poll'),
+    data: z.object({ channelId: idSchema, messageId: idSchema, poll: pollSchema }),
   }),
   z.object({
     type: z.literal('presence.updated'),

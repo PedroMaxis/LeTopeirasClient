@@ -24,6 +24,7 @@ import { Embeds } from './Embeds';
 import { EmojiPicker } from './EmojiPicker';
 import { useTextAutocomplete } from './EmojiSuggestions';
 import { jumpToMessage } from './events';
+import { PollView } from './PollView';
 
 /** The message being edited, if any; one at a time, opened from the item or with ↑. */
 export const editingMessage = new Store<{ id: number | null }>({ id: null });
@@ -96,6 +97,8 @@ export function MessageItem({ message, grouped }: Props) {
     );
   };
   const canDelete = mine || me?.isAdmin === true;
+  // Only the text can be edited: a message that is only images, or a poll, has nothing to edit.
+  const canEdit = mine && message.content !== '' && !message.poll;
 
   const reply = () =>
     replyingTo.set({
@@ -149,7 +152,7 @@ export function MessageItem({ message, grouped }: Props) {
       image && { label: 'Salvar imagem', onSelect: () => void saveImage(image) },
       image && { separator: true },
       { label: 'Responder', onSelect: reply },
-      mine && message.content && { label: 'Editar', onSelect: () => setEditing(true) },
+      canEdit && { label: 'Editar', onSelect: () => setEditing(true) },
       message.content && {
         label: 'Copiar texto',
         onSelect: () => void navigator.clipboard.writeText(message.content),
@@ -236,6 +239,8 @@ export function MessageItem({ message, grouped }: Props) {
               setEditing(false);
             }}
           />
+        ) : message.poll ? (
+          <PollView message={message} poll={message.poll} />
         ) : (
           message.content && (
             <div className="message-content">
@@ -290,8 +295,7 @@ export function MessageItem({ message, grouped }: Props) {
             onClick={(e) => setPicker(pickerPosition(e.currentTarget))}
           />
           <IconButton icon="reply" size={16} label="Responder" onClick={reply} />
-          {/* Only the text can be edited, so a message that is only images has nothing to edit. */}
-          {mine && message.content && (
+          {canEdit && (
             <IconButton icon="pencil" size={16} label="Editar" onClick={() => setEditing(true)} />
           )}
           {canDelete && (

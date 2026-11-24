@@ -100,6 +100,19 @@ export const customEmojiSchema = z.object({
 });
 export type CustomEmoji = z.infer<typeof customEmojiSchema>;
 
+export const pollSchema = z.object({
+  question: z.string(),
+  /** Whether a person can vote for more than one option. */
+  multiple: z.boolean(),
+  /** When voting ends (epoch ms); null = open until closed by hand. */
+  closesAt: z.number().int().nullable(),
+  /** Ended early by its author or an admin. */
+  closed: z.boolean(),
+  /** Votes are public, in the order they came. */
+  options: z.array(z.object({ id: idSchema, text: z.string(), userIds: z.array(idSchema) })),
+});
+export type Poll = z.infer<typeof pollSchema>;
+
 export const messageSchema = z.object({
   id: idSchema,
   channelId: idSchema,
@@ -124,6 +137,8 @@ export const messageSchema = z.object({
   attachments: z.array(attachmentSchema).default([]),
   /** When it was pinned to the channel (epoch ms); null if it isn't. */
   pinnedAt: z.number().int().nullable().default(null),
+  /** Set when the message is a poll (its text is then the question). */
+  poll: pollSchema.nullable().default(null),
 });
 export type Message = z.infer<typeof messageSchema>;
 

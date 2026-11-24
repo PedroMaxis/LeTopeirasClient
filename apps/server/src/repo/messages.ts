@@ -4,11 +4,13 @@ import {
   type Attachment,
   type Embed,
   type Message,
+  type Poll,
   type Reaction,
 } from '@letopeiras/shared';
 import { z } from 'zod';
 import { expectRow, type Db } from '../db';
 import { attachmentsOf } from './attachments';
+import { pollsOf } from './polls';
 
 interface MessageRow {
   id: number;
@@ -51,6 +53,7 @@ const toMessage = (
   row: MessageRow,
   reactions: Reaction[] = [],
   attachments: Attachment[] = [],
+  poll: Poll | null = null,
 ): Message => ({
   id: row.id,
   channelId: row.channel_id,
@@ -69,6 +72,7 @@ const toMessage = (
   embeds: parseEmbeds(row.embeds),
   attachments,
   pinnedAt: row.pinned_at,
+  poll,
 });
 
 // The replied-to message comes along as a snippet (null once it's deleted).
@@ -119,7 +123,8 @@ function toMessages(db: Db, rows: MessageRow[]): Message[] {
   const ids = rows.map((r) => r.id);
   const reactions = reactionsOf(db, ids);
   const attachments = attachmentsOf(db, ids);
-  return rows.map((r) => toMessage(r, reactions.get(r.id), attachments.get(r.id)));
+  const polls = pollsOf(db, ids);
+  return rows.map((r) => toMessage(r, reactions.get(r.id), attachments.get(r.id), polls.get(r.id)));
 }
 
 /** A channel's pinned messages, newest pin first. */

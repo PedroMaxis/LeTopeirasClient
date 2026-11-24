@@ -187,6 +187,7 @@ const paths = {
       <path d="M4 4l16 16" />
     </>
   ),
+  poll: <path d="M5 20V11M12 20V4M19 20v-6" />,
   pin: <path d="M9 4h6l-1 6 4 3v2H6v-2l4-3zM12 15v6" />,
   moon: <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />,
   refresh: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />,
