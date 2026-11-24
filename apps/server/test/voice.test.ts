@@ -37,11 +37,12 @@ describe('POST /voice/token', () => {
     });
   });
 
-  it('lets members publish their camera', async () => {
+  it('lets members publish every kind of track (the soundboard has no source of its own)', async () => {
     const member = await t.register('maria');
     const body = voiceTokenResponseSchema.parse((await requestToken(member.token, 2)).json());
     const claims = await new TokenVerifier(apiKey, apiSecret).verify(body.token);
-    expect(claims.video?.canPublishSources).toContain('camera');
+    // A list of sources would leave the soundboard's "unknown" out.
+    expect(claims.video?.canPublishSources).toBeUndefined();
   });
 
   it('expires within minutes, so a kept token stops working soon after losing access', async () => {

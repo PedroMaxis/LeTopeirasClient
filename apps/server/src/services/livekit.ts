@@ -33,16 +33,11 @@ export async function createVoiceToken(
   token.addGrant({
     room: voiceRoomName(channelId),
     roomJoin: true,
+    // Any source: mic, camera, screen share (with its audio) and the soundboard's track, which
+    // has none ("unknown" can't be listed in canPublishSources).
     canPublish: true,
     canSubscribe: true,
     canPublishData: false,
-    // Mic, camera and screen share (with its audio).
-    canPublishSources: [
-      TrackSource.MICROPHONE,
-      TrackSource.CAMERA,
-      TrackSource.SCREEN_SHARE,
-      TrackSource.SCREEN_SHARE_AUDIO,
-    ],
   });
   return token.toJwt();
 }

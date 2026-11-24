@@ -6,6 +6,7 @@ import {
   builtinBuffer,
   decodeSound,
   DEFAULT_SOUND_EMOJI,
+  SOUNDBOARD_LIMITS,
   soundEmoji,
   soundName,
   validateCustomSound,
@@ -35,12 +36,18 @@ interface Draft {
 export function SoundboardPopover({ onClose }: { onClose(): void }) {
   const { voice } = useSession();
   const volume = useStore(settings, (s) => s.soundboardVolume);
+  const othersVolume = useStore(settings, (s) => s.soundboardOthersVolume);
+  const silenced = useStore(voice.store, (s) => s.muted || s.deafened);
   const [custom, setCustom] = useState<CustomSound[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const menu = useContextMenu();
   /** Decoded custom sounds, so a repeated click doesn't decode again. */
   const decoded = useRef(new Map<number, AudioBuffer>());
+
+  useEffect(() => {
+    if (!silenced) void voice.prepareSoundboard();
+  }, [voice, silenced]);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,7 +66,7 @@ export function SoundboardPopover({ onClose }: { onClose(): void }) {
 
   const play = async (load: () => Promise<AudioBuffer>) => {
     try {
-      if (!voice.playSoundboard(await load())) {
+      if (!(await voice.playSoundboard(await load()))) {
         showToast('Desmute para usar o soundboard', 'info');
       }
     } catch (err) {
@@ -83,13 +90,11 @@ export function SoundboardPopover({ onClose }: { onClose(): void }) {
     if (!picked) return;
     try {
       const bytes = await picked.arrayBuffer();
-      let seconds = Number.NaN;
-      if (bytes.byteLength <= 1024 * 1024) {
-        seconds = (await decodeSound(bytes)).duration;
-      }
+      // Too big to accept anyway: don't spend time decoding it to learn its duration.
+      const tooBig = bytes.byteLength > SOUNDBOARD_LIMITS.maxBytes;
       const problem = validateCustomSound({
         bytes: bytes.byteLength,
-        seconds: bytes.byteLength > 1024 * 1024 ? 1 : seconds,
+        seconds: tooBig ? 0 : (await decodeSound(bytes)).duration,
         existing: custom.length,
       });
       if (problem) return showToast(problem, 'info');
@@ -214,8 +219,9 @@ export function SoundboardPopover({ onClose }: { onClose(): void }) {
           </form>
         )}
 
+        {silenced && <p className="soundboard-note">Desmute para tocar sons.</p>}
         <label className="soundboard-title" htmlFor="soundboard-volume">
-          VOLUME <span className="slider-value">{volume}%</span>
+          VOLUME DOS SEUS SONS <span className="slider-value">{volume}%</span>
         </label>
         <input
           id="soundboard-volume"
@@ -227,6 +233,20 @@ export function SoundboardPopover({ onClose }: { onClose(): void }) {
           value={volume}
           style={{ ['--fill' as string]: `${volume}%` }}
           onChange={(e) => updateSettings({ soundboardVolume: Number(e.target.value) })}
+        />
+        <label className="soundboard-title" htmlFor="soundboard-others-volume">
+          VOLUME DOS SONS DOS OUTROS <span className="slider-value">{othersVolume}%</span>
+        </label>
+        <input
+          id="soundboard-others-volume"
+          type="range"
+          className="slider"
+          min={0}
+          max={100}
+          step={5}
+          value={othersVolume}
+          style={{ ['--fill' as string]: `${othersVolume}%` }}
+          onChange={(e) => updateSettings({ soundboardOthersVolume: Number(e.target.value) })}
         />
         {menu.menu}
       </div>

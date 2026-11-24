@@ -351,6 +351,13 @@ export function VoiceSettings() {
           onChange={(outputVolume) => updateSettings({ outputVolume })}
         />
       </div>
+      <Slider
+        id="soundboard-others"
+        label="VOLUME DOS SONS DOS OUTROS (SOUNDBOARD)"
+        value={s.soundboardOthersVolume}
+        max={100}
+        onChange={(soundboardOthersVolume) => updateSettings({ soundboardOthersVolume })}
+      />
       <MicTest />
       <div className="settings-divider" />
       <div className="field">

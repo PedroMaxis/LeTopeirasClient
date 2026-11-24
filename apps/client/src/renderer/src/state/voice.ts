@@ -28,11 +28,14 @@ import {
   screenAudioPublishOptions,
   screenCaptureOptions,
   screenPublishOptions,
+  SOUNDBOARD_TRACK,
   type ShareMode,
   type ShareQuality,
 } from '../lib/media';
 import { AudioMixer } from '../lib/mixer';
+import { remoteGain, type RemoteAudio, type RemoteKind } from '../lib/remote-gain';
 import { settings, updateSettings, type Settings } from '../lib/settings';
+import { SoundboardTrack } from '../lib/soundboard-track';
 import { playSound } from '../lib/sounds';
 import { Store } from '../lib/store';
 import { startSystemAudio, type SystemAudio } from '../lib/system-audio';
@@ -111,6 +114,13 @@ const keybindsKey = (s: Settings) => `${JSON.stringify(s.muteKey)}|${JSON.string
 const isShareSource = (source: Track.Source) =>
   source === Track.Source.ScreenShare || source === Track.Source.ScreenShareAudio;
 
+const kindOf = (publication: RemoteTrackPublication): RemoteKind =>
+  publication.source === Track.Source.ScreenShareAudio
+    ? 'screen'
+    : publication.source === Track.Source.Unknown && publication.trackName === SOUNDBOARD_TRACK
+      ? 'soundboard'
+      : 'voice';
+
 /** Whether we watch someone's screen share (pure, so the UI can use it with store slices). */
 export function isWatching(
   shareWatch: ReadonlyMap<string, boolean>,
@@ -147,7 +157,13 @@ export class VoiceClient {
   private readonly audioContainer = document.createElement('div');
   private readonly mixer = new AudioMixer();
   /** Remote audio in the mixer, tagged so volumes apply per participant and per source. */
-  private readonly audioSources = new Map<string, { identity: string; screen: boolean }>();
+  private readonly audioSources = new Map<string, RemoteAudio>();
+  /** Our soundboard track in `room`; null inside when the server doesn't allow it. */
+  private soundboard: { room: Room; track: Promise<SoundboardTrack | null> } | null = null;
+  /** Until when a sound of ours plays, so the ring shows who it came from. */
+  private soundUntil = 0;
+  /** Someone is talking (sounds don't count), for ducking. */
+  private voiceActive = false;
   private systemAudio: { capture: SystemAudio; track: LocalTrack } | null = null;
   private micProcessor: MicProcessor | null = null;
   /** A camera is being opened: a second toggle meanwhile must not open another one. */
@@ -161,8 +177,9 @@ export class VoiceClient {
   private unsubscribeResume: () => void;
   private unsubscribeReport: () => void;
   private speakingTimer: ReturnType<typeof setInterval> | undefined;
-  /** Last time each identity was above the speaking level. */
+  /** Last time each identity was above the speaking level, and the last time anyone's voice was. */
   private readonly lastLoud = new Map<string, number>();
+  private lastVoice = 0;
   private localLevel: {
     context: AudioContext;
     track: MediaStreamTrack;
@@ -538,19 +555,16 @@ export class VoiceClient {
         // A share subscribed before we could say no (e.g. right after joining).
         this.enforceWatch(publication, participant);
         if (!publication.isDesired || track.kind !== Track.Kind.Audio) return;
-        const tag = {
-          identity: participant.identity,
-          screen: publication.source === Track.Source.ScreenShareAudio,
-        };
+        const audio: RemoteAudio = { identity: participant.identity, kind: kindOf(publication) };
         const keeper = track.attach();
         this.audioContainer.appendChild(keeper);
-        this.audioSources.set(publication.trackSid, tag);
+        this.audioSources.set(publication.trackSid, audio);
         this.mixer.add(
           publication.trackSid,
           track.mediaStreamTrack,
           keeper,
-          this.gainFor(tag),
-          tag.screen,
+          this.gainFor(audio),
+          audio.kind === 'screen',
         );
       },
     );
@@ -626,6 +640,9 @@ export class VoiceClient {
     this.stopDeviceLog = null;
     clearInterval(this.speakingTimer);
     this.lastLoud.clear();
+    this.lastVoice = 0;
+    this.voiceActive = false;
+    this.closeSoundboard();
     this.closeLocalLevel();
     this.systemAudio?.capture.stop();
     this.systemAudio = null;
@@ -653,6 +670,10 @@ export class VoiceClient {
   }
 
   private async afterSelfChange(): Promise<void> {
+    if (this.state.muted || this.state.deafened) {
+      this.soundUntil = 0;
+      void this.soundboard?.track.then((track) => track?.stop());
+    }
     void this.syncMutedMeter(settings.get());
     this.applyOutput();
     await this.syncMicrophone();
@@ -675,14 +696,57 @@ export class VoiceClient {
   }
 
   /**
-   * Plays a soundboard sound to the room and for us. False when it can't: not connected, or
-   * muted or deafened (the mic track is off then, so nobody would hear it).
+   * Publishes our soundboard track ahead of the first sound (when the soundboard opens), so it
+   * isn't cut while the others subscribe. Resolves to null when the server doesn't allow it.
    */
-  playSoundboard(buffer: AudioBuffer): boolean {
-    const { status, muted, deafened } = this.state;
-    if (status !== 'connected' || muted || deafened || !this.micProcessor) return false;
+  prepareSoundboard(): Promise<SoundboardTrack | null> {
+    const { room, status } = this.state;
+    if (!room || status !== 'connected') return Promise.resolve(null);
+    if (this.soundboard?.room !== room) {
+      const track = SoundboardTrack.publish(room).then(
+        (published) => {
+          // We left while it was being published.
+          if (this.soundboard?.room === room) return published;
+          published.close();
+          return null;
+        },
+        (err: unknown) => {
+          logEvent('soundboard.error', { error: errorMessage(err) });
+          return null;
+        },
+      );
+      this.soundboard = { room, track };
+    }
+    return this.soundboard.track;
+  }
+
+  private closeSoundboard(): void {
+    const soundboard = this.soundboard;
+    this.soundboard = null;
+    this.soundUntil = 0;
+    void soundboard?.track.then((track) => track?.close());
+  }
+
+  /**
+   * Plays a soundboard sound to the room and for us. False when it can't: not connected, or
+   * muted or deafened (silent means silent, sounds included).
+   */
+  async playSoundboard(buffer: AudioBuffer): Promise<boolean> {
+    const canPlay = () => {
+      const { status, muted, deafened } = this.state;
+      return status === 'connected' && !muted && !deafened && this.micProcessor !== null;
+    };
+    if (!canPlay()) return false;
+    const track = await this.prepareSoundboard();
+    if (!canPlay()) return false;
     const volume = settings.get().soundboardVolume / 100;
-    this.micProcessor.playBuffer(buffer, volume);
+    if (track) {
+      track.play(buffer, volume);
+      this.soundUntil = Date.now() + buffer.duration * 1000;
+    } else {
+      // Mixed into the mic, as before it had its own track.
+      this.micProcessor?.playBuffer(buffer, volume);
+    }
     this.mixer.playLocal(buffer, volume);
     return true;
   }
@@ -698,13 +762,22 @@ export class VoiceClient {
     const { room, muted, deafened } = this.state;
     if (!room) return;
     const now = Date.now();
-    const loud = (identity: string, db: number) => {
-      if (db >= SPEAKING_DB) this.lastLoud.set(identity, now);
+    const loud = (identity: string, db: number, voice = true) => {
+      if (db < SPEAKING_DB) return;
+      this.lastLoud.set(identity, now);
+      if (voice) this.lastVoice = now;
     };
     // The processed track: after input volume, voice gate and push-to-talk.
-    if (!muted && !deafened) loud(room.localParticipant.identity, this.localMicLevel());
-    for (const [id, tag] of this.audioSources) {
-      if (!tag.screen) loud(tag.identity, this.mixer.level(id));
+    const me = room.localParticipant.identity;
+    if (!muted && !deafened) loud(me, this.localMicLevel());
+    if (now < this.soundUntil) loud(me, 0, false);
+    for (const [id, { identity, kind }] of this.audioSources) {
+      if (kind !== 'screen') loud(identity, this.mixer.level(id), kind === 'voice');
+    }
+    const voiceActive = now - this.lastVoice <= SPEAKING_HOLD_MS;
+    if (voiceActive !== this.voiceActive) {
+      this.voiceActive = voiceActive;
+      this.applyDuck();
     }
     const speaking = new Set<string>();
     for (const [identity, at] of this.lastLoud) {
@@ -714,14 +787,13 @@ export class VoiceClient {
     const current = this.state.speaking;
     if (speaking.size !== current.size || [...speaking].some((id) => !current.has(id))) {
       this.store.set({ speaking });
-      this.applyDuck();
     }
   }
 
   /** Lowers share audio (here) and the music (`MusicClient` reads `ducked`) while anyone speaks. */
   private applyDuck(): void {
     const s = settings.get();
-    const ducked = duckTarget(s.ducking, this.state.speaking.size > 0, s.duckingAmount) < 1;
+    const ducked = duckTarget(s.ducking, this.voiceActive, s.duckingAmount) < 1;
     this.mixer.setShareDuck(duckTarget(s.ducking, ducked, s.duckingAmount));
     if (ducked !== this.state.ducked) this.store.set({ ducked });
   }
@@ -848,7 +920,7 @@ export class VoiceClient {
       this.micProcessor.setOptions(options);
       return;
     }
-    // Always inserted in a room: the soundboard mixes into this processor's output.
+    // Always inserted in a room: without its own track the soundboard mixes into its output.
     this.audioContext ??= new AudioContext({ sampleRate: NOISE_SAMPLE_RATE });
     track.setAudioContext(this.audioContext);
     this.micProcessor = new MicProcessor(options);
@@ -880,20 +952,13 @@ export class VoiceClient {
     });
   }
 
-  private gainFor(tag: { identity: string; screen: boolean }): number {
-    const { deafened, mutedShares } = this.state;
-    const s = settings.get();
-    // Deafen silences voices only; a share's audio has its own mute button and volume.
-    if (tag.screen) {
-      return mutedShares.has(tag.identity) ? 0 : (s.shareVolumes[tag.identity] ?? 100) / 100;
-    }
-    if (deafened) return 0;
-    return (s.userVolumes[tag.identity] ?? 100) / 100;
+  private gainFor(audio: RemoteAudio): number {
+    return remoteGain(audio, this.state, settings.get());
   }
 
   private applyOutput(): void {
     this.mixer.setMasterGain(settings.get().outputVolume / 100);
-    for (const [id, tag] of this.audioSources) this.mixer.setGain(id, this.gainFor(tag));
+    for (const [id, audio] of this.audioSources) this.mixer.setGain(id, this.gainFor(audio));
   }
 
   private async applySettings(prev: Settings, next: Settings): Promise<void> {
@@ -906,7 +971,8 @@ export class VoiceClient {
     if (
       prev.outputVolume !== next.outputVolume ||
       prev.userVolumes !== next.userVolumes ||
-      prev.shareVolumes !== next.shareVolumes
+      prev.shareVolumes !== next.shareVolumes ||
+      prev.soundboardOthersVolume !== next.soundboardOthersVolume
     ) {
       this.applyOutput();
     }

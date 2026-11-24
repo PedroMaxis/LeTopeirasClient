@@ -100,6 +100,19 @@ export const screenAudioPublishOptions: TrackPublishOptions = {
   red: false,
 };
 
+/** Name of the soundboard's track; its source is `Unknown` (older apps play it as a voice). */
+export const SOUNDBOARD_TRACK = 'soundboard';
+
+/** Silent most of the time, so DTX keeps it nearly free between sounds. */
+export const soundboardPublishOptions: TrackPublishOptions = {
+  source: Track.Source.Unknown,
+  name: SOUNDBOARD_TRACK,
+  audioPreset: AudioPresets.musicStereo,
+  forceStereo: true,
+  dtx: true,
+  red: false,
+};
+
 /**
  * Chromium only offers H.265 for WebRTC when the GPU can encode it (there is no software
  * H.265 encoder), so its presence means a hardware encoder.

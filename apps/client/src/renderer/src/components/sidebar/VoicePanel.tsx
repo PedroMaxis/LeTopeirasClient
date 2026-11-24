@@ -23,8 +23,6 @@ export function VoicePanel({ actions }: { actions: LayoutActions }) {
   const cameraOn = useStore(voice.store, (s) => s.cameraTrack !== null);
   const mutedSpeaking = useStore(voice.store, (s) => s.mutedSpeaking);
   const channel = useStore(chat.store, (s) => s.channels.find((c) => c.id === channelId));
-  const muted = useStore(voice.store, (s) => s.muted);
-  const deafened = useStore(voice.store, (s) => s.deafened);
   const [soundboardOpen, setSoundboardOpen] = useState(false);
   const closeSoundboard = useCallback(() => setSoundboardOpen(false), []);
 
@@ -71,8 +69,7 @@ export function VoicePanel({ actions }: { actions: LayoutActions }) {
         <button
           type="button"
           className={`button secondary small ${soundboardOpen ? 'sharing' : ''}`}
-          disabled={status !== 'connected' || muted || deafened}
-          title={muted || deafened ? 'Desmute para usar o soundboard' : undefined}
+          disabled={status !== 'connected'}
           onClick={() => setSoundboardOpen((open) => !open)}
         >
           <Icon name="music" size={16} />
