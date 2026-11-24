@@ -5,6 +5,19 @@
  */
 export const CHANGELOG: { version: string; items: string[] }[] = [
   {
+    version: '0.5.0',
+    items: [
+      '**Esqueci minha senha**: peça um código a um admin e escolha uma senha nova na tela de login. A conta continua a mesma.',
+      '**Emojis e figurinhas do grupo**: adicione os seus em **Configurações → Emojis e figurinhas**. Emojis entram no texto e nas reações; figurinhas vão sozinhas, em tamanho grande.',
+      '**Enquetes**: o botão de barras ao lado da caixa de mensagem. Dá para pôr prazo e deixar marcar mais de uma opção.',
+      '**Mensagens fixadas**: clique direito na mensagem → **Fixar mensagem**. O alfinete no topo do canal mostra todas.',
+      '**Soundboard**: agora dá para ajustar (ou zerar) o volume dos sons que os outros tocam, no próprio soundboard ou em **Voz e áudio**.',
+      '**Seletor de emojis** corrigido: ele abria achatado na caixa de mensagem, com colunas tortas e quadradinhos.',
+      '**Memória**: na bandeja e fora de chamada, o app usa uma fração do que usava.',
+      'Admin: **Configurações → Membros** gera o código de senha e remove (ou traz de volta) alguém do grupo. As mensagens de quem sai continuam.',
+    ],
+  },
+  {
     version: '0.4.3',
     items: [
       '**Parsec**: quem hospeda pelo Parsec pode impedir que os convidados ouçam a call. Em **Configurações → Transmissão → Parsec**, escolha **LeTopeiras** (ou **Discord** para voltar ao padrão). Feche o Parsec antes de trocar; ele abre de novo sozinho.',
