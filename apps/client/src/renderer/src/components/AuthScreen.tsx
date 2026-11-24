@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { gsap } from 'gsap';
 import { LIMITS, type AuthResponse } from '@letopeiras/shared';
-import { errorMessage, login, register } from '../lib/api';
+import { errorMessage, login, register, resetPassword } from '../lib/api';
 import { FieldLabel } from './ui/controls';
 import { Mole, type MoleHandle } from './ui/Mole';
 
@@ -11,18 +11,22 @@ interface Props {
 }
 
 export function AuthScreen({ notice, onAuthenticated }: Props) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
+  const backToLogin = () => setMode('login');
   return (
     <div className="auth soil">
-      {mode === 'login' ? (
+      {mode === 'login' && (
         <LoginForm
           notice={notice}
           onAuthenticated={onAuthenticated}
           onSwitch={() => setMode('register')}
+          onForgot={() => setMode('reset')}
         />
-      ) : (
-        <RegisterForm onAuthenticated={onAuthenticated} onSwitch={() => setMode('login')} />
       )}
+      {mode === 'register' && (
+        <RegisterForm onAuthenticated={onAuthenticated} onSwitch={backToLogin} />
+      )}
+      {mode === 'reset' && <ResetForm onAuthenticated={onAuthenticated} onSwitch={backToLogin} />}
     </div>
   );
 }
@@ -124,10 +128,12 @@ function LoginForm({
   notice,
   onAuthenticated,
   onSwitch,
+  onForgot,
 }: {
   notice: string | null;
   onAuthenticated: Props['onAuthenticated'];
   onSwitch(): void;
+  onForgot(): void;
 }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -180,9 +186,80 @@ function LoginForm({
         {busy ? 'Entrando…' : 'Entrar no bagui'}
       </button>
       <div className="auth-switch">
+        <button type="button" className="link" onClick={onForgot}>
+          Esqueci minha senha
+        </button>
+      </div>
+      <div className="auth-switch">
         Tem um código de convite?{' '}
         <button type="button" className="link" onClick={onSwitch}>
           Criar conta
+        </button>
+      </div>
+    </AuthCard>
+  );
+}
+
+/** New password with the code an admin generated in Configurações → Membros. */
+function ResetForm({
+  onAuthenticated,
+  onSwitch,
+}: {
+  onAuthenticated: Props['onAuthenticated'];
+  onSwitch(): void;
+}) {
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const card = useRef<HTMLFormElement>(null);
+  const mole = useRef<MoleHandle>(null);
+  const { busy, error, submit } = useSubmit(
+    async () => {
+      if (password.length < LIMITS.passwordMin) {
+        throw new Error(`A senha precisa ter pelo menos ${LIMITS.passwordMin} caracteres.`);
+      }
+      const auth = await resetPassword({ code, password });
+      await mole.current?.dive();
+      onAuthenticated(auth, true);
+    },
+    card,
+    mole,
+  );
+
+  return (
+    <AuthCard
+      title="Esqueceu a senha?"
+      subtitle="Peça um código ao admin do grupo e escolha uma senha nova. Sua conta continua a mesma."
+      onSubmit={(e) => void submit(e)}
+      cardRef={card}
+      moleRef={mole}
+    >
+      <Field
+        id="reset-code"
+        label="CÓDIGO"
+        value={code}
+        onChange={setCode}
+        placeholder="ex.: K7Q2M9XAPB"
+        hint="O admin gera em Configurações → Membros. Vale por 24 horas."
+        autoFocus
+        autoComplete="off"
+      />
+      <Field
+        id="reset-password"
+        label="SENHA NOVA"
+        type="password"
+        value={password}
+        onChange={setPassword}
+        placeholder={`mínimo ${LIMITS.passwordMin} caracteres`}
+        autoComplete="new-password"
+        maxLength={LIMITS.passwordMax}
+      />
+      {error && <div className="form-error">{error}</div>}
+      <button type="submit" className="button primary large" disabled={busy}>
+        {busy ? 'Salvando…' : 'Salvar e entrar'}
+      </button>
+      <div className="auth-switch">
+        <button type="button" className="link" onClick={onSwitch}>
+          Lembrei, voltar
         </button>
       </div>
     </AuthCard>

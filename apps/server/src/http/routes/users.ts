@@ -5,6 +5,7 @@ import {
   setUserRolesRequestSchema,
   updateProfileRequestSchema,
   updateRoleRequestSchema,
+  type PasswordResetResponse,
   type Role,
   type User,
 } from '@letopeiras/shared';
@@ -12,8 +13,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { expectRow } from '../../db';
 import { hashPassword, verifyPassword } from '../../lib/crypto';
-import { badRequest, notFound } from '../../lib/errors';
+import { badRequest, forbidden, notFound } from '../../lib/errors';
 import { parse } from '../../lib/validate';
+import { createPasswordReset, deletePasswordReset } from '../../repo/password-resets';
 import {
   createRole,
   deleteRole,
@@ -76,6 +78,21 @@ export function userRoutes(app: FastifyInstance, ctx: AppContext): void {
     return expectRow(findUserById(db, id));
   });
 
+  /** A one-time code for someone who forgot the password (admin accounts: CLI only). */
+  app.post(
+    '/users/:id/password-reset',
+    { preHandler },
+    async (request, reply): Promise<PasswordResetResponse> => {
+      getAdmin(request);
+      const { id } = parse(idParamsSchema, request.params);
+      const target = findUserById(db, id);
+      if (!target) throw notFound('Usuário não encontrado');
+      if (target.isAdmin) throw forbidden('A senha de um admin só é redefinida no servidor');
+      reply.status(201);
+      return createPasswordReset(db, id);
+    },
+  );
+
   // ------------------------------------------------------------------ profile
 
   app.patch('/users/me', { preHandler }, async (request): Promise<User> => {
@@ -96,6 +113,8 @@ export function userRoutes(app: FastifyInstance, ctx: AppContext): void {
       throw badRequest('Senha atual incorreta', 'wrong_password');
     }
     updatePasswordHash(db, user.id, await hashPassword(newPassword));
+    // They remembered it after all: a code still waiting to be used is no longer needed.
+    deletePasswordReset(db, user.id);
     // Other devices have to log in again with the new password.
     deleteOtherSessions(db, user.id, session.id);
     gateway.closeOtherSessions(user.id, session.id);

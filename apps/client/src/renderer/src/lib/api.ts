@@ -12,12 +12,15 @@ import {
   type LoginRequest,
   messageHistoryResponseSchema,
   musicSearchResponseSchema,
+  passwordResetResponseSchema,
   searchResponseSchema,
   type MessageHistoryResponse,
   type MusicVideo,
+  type PasswordResetResponse,
   type SearchQuery,
   type SearchResponse,
   type RegisterRequest,
+  type ResetPasswordRequest,
   type Role,
   type UpdateCategoryRequest,
   type UpdateChannelRequest,
@@ -87,7 +90,10 @@ export const login = (body: LoginRequest) => request<AuthResponse>('POST', '/aut
 export const register = (body: RegisterRequest) =>
   request<AuthResponse>('POST', '/auth/register', { body });
 
-/** REST calls that need a session. `onUnauthorized` fires when the token stops working. */
+export const resetPassword = (body: ResetPasswordRequest) =>
+  request<AuthResponse>('POST', '/auth/reset-password', { body });
+
+/** REST calls that need a session.`onUnauthorized` fires when the token stops working. */
 export class Api {
   constructor(
     private readonly token: string,
@@ -203,6 +209,10 @@ export class Api {
 
   changePassword = (body: ChangePasswordRequest) =>
     this.call<undefined>('POST', '/users/me/password', body);
+
+  /** A one-time code for a member who forgot the password (admins only). */
+  createPasswordReset = async (userId: number): Promise<PasswordResetResponse> =>
+    passwordResetResponseSchema.parse(await this.call('POST', `/users/${userId}/password-reset`));
 
   createInvite = (body: CreateInviteRequest) => this.call<InviteResponse>('POST', '/invites', body);
 }

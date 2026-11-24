@@ -2,6 +2,7 @@ import {
   createInviteRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
+  resetPasswordRequestSchema,
   type AuthResponse,
   type InviteResponse,
 } from '@letopeiras/shared';
@@ -11,7 +12,7 @@ import { RateLimiter } from '../../lib/rate-limit';
 import { parse } from '../../lib/validate';
 import { createInvite } from '../../repo/invites';
 import { deleteSession } from '../../repo/sessions';
-import { login, register } from '../../services/auth';
+import { login, register, resetPassword } from '../../services/auth';
 import { getAdmin, getAuth, requireAuth, type AppContext } from '../context';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -20,6 +21,7 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { db, config, gateway } = ctx;
   const loginLimiter = new RateLimiter(10, 15 * 60 * 1000);
   const registerLimiter = new RateLimiter(10, HOUR_MS);
+  const resetLimiter = new RateLimiter(10, HOUR_MS);
 
   app.post('/auth/register', async (request, reply): Promise<AuthResponse> => {
     if (!registerLimiter.consume(request.ip)) throw tooManyRequests();
@@ -34,6 +36,14 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
     if (!loginLimiter.consume(request.ip)) throw tooManyRequests();
     const input = parse(loginRequestSchema, request.body);
     return login(db, input, config.sessionTtlMs);
+  });
+
+  app.post('/auth/reset-password', async (request): Promise<AuthResponse> => {
+    if (!resetLimiter.consume(request.ip)) throw tooManyRequests();
+    const input = parse(resetPasswordRequestSchema, request.body);
+    const { user, session, token } = await resetPassword(db, input, config.sessionTtlMs);
+    gateway.closeOtherSessions(user.id, session.id);
+    return { token, user };
   });
 
   app.post('/auth/logout', { preHandler: requireAuth(db) }, async (request, reply) => {

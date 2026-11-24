@@ -1,10 +1,16 @@
 import type { AuthResponse, User } from '@letopeiras/shared';
-import type { Db } from '../db';
+import { expectRow, type Db } from '../db';
 import { hashPassword, verifyPassword } from '../lib/crypto';
 import { badRequest, conflict, unauthorized } from '../lib/errors';
 import { consumeInvite } from '../repo/invites';
-import { createSession, findSessionByToken, type Session } from '../repo/sessions';
-import { createUser, findUserById, findUserByUsername } from '../repo/users';
+import { consumePasswordReset } from '../repo/password-resets';
+import {
+  createSession,
+  deleteOtherSessions,
+  findSessionByToken,
+  type Session,
+} from '../repo/sessions';
+import { createUser, findUserById, findUserByUsername, updatePasswordHash } from '../repo/users';
 
 export interface AuthContext {
   user: User;
@@ -54,6 +60,28 @@ export async function login(
   const { passwordHash: _omit, ...user } = found;
   const { token } = createSession(db, user.id, sessionTtlMs);
   return { token, user };
+}
+
+/**
+ * Sets a new password with a code the admin gave, logs the person in and ends every other
+ * session of theirs (the caller still has to close those sockets).
+ */
+export async function resetPassword(
+  db: Db,
+  input: { code: string; password: string },
+  sessionTtlMs: number,
+): Promise<AuthContext & { token: string }> {
+  const passwordHash = await hashPassword(input.password);
+  return db.transaction(() => {
+    const userId = consumePasswordReset(db, input.code);
+    if (userId === undefined) {
+      throw badRequest('Código inválido, expirado ou já usado', 'invalid_reset_code');
+    }
+    updatePasswordHash(db, userId, passwordHash);
+    const { session, token } = createSession(db, userId, sessionTtlMs);
+    deleteOtherSessions(db, userId, session.id);
+    return { user: expectRow(findUserById(db, userId)), session, token };
+  })();
 }
 
 /** Resolves a session token to its user, or undefined if invalid/expired. */

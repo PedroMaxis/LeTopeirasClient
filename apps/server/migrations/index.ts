@@ -213,4 +213,17 @@ export const migrations: Migration[] = [
       CREATE INDEX attachments_hash ON attachments (hash);
     `,
   },
+  {
+    version: 9,
+    name: 'password-resets',
+    sql: `
+      -- One-time codes an admin hands to someone who forgot the password. One per user: a
+      -- new code replaces the previous one. Only the code's SHA-256 is stored.
+      CREATE TABLE password_resets (
+        user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        code_hash  TEXT    NOT NULL UNIQUE,
+        expires_at INTEGER NOT NULL
+      );
+    `,
+  },
 ];

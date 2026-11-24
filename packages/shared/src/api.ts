@@ -51,6 +51,20 @@ export const authResponseSchema = z.object({
 });
 export type AuthResponse = z.infer<typeof authResponseSchema>;
 
+/** POST /users/:id/password-reset: the code an admin hands to someone who forgot theirs. */
+export const passwordResetResponseSchema = z.object({
+  code: z.string(),
+  expiresAt: z.number().int(),
+});
+export type PasswordResetResponse = z.infer<typeof passwordResetResponseSchema>;
+
+/** POST /auth/reset-password: answers like a login. */
+export const resetPasswordRequestSchema = z.object({
+  code: z.string().trim().min(1).max(64),
+  password: passwordSchema,
+});
+export type ResetPasswordRequest = z.input<typeof resetPasswordRequestSchema>;
+
 export const createInviteRequestSchema = z.object({
   expiresInHours: z
     .number()

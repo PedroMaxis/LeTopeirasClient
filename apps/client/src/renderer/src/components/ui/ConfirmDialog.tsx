@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from 'react';
 interface Props {
   title: string;
   confirmLabel: string;
+  cancelLabel?: string;
   danger?: boolean;
   children: ReactNode;
   onConfirm(): void;
@@ -12,6 +13,7 @@ interface Props {
 export function ConfirmDialog({
   title,
   confirmLabel,
+  cancelLabel = 'Cancelar',
   danger = false,
   children,
   onConfirm,
@@ -37,7 +39,7 @@ export function ConfirmDialog({
         <div className="confirm-body">{children}</div>
         <footer className="modal-footer">
           <button type="button" className="button ghost" onClick={onCancel}>
-            Cancelar
+            {cancelLabel}
           </button>
           <button
             type="button"

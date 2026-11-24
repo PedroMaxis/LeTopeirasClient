@@ -8,6 +8,7 @@
     "build": "tsdown",
     "start": "node dist/index.mjs",
     "create-admin": "tsx --env-file-if-exists=.env src/cli/create-admin.ts",
+    "reset-password": "tsx --env-file-if-exists=.env src/cli/reset-password.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },

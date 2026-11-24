@@ -83,6 +83,7 @@ docker compose restart server
 docker compose down                          # stop (volumes are kept)
 ```
 
+- Someone forgot the password: Settings → Membros → key icon gives a one-time code for the login screen. For an admin account (which the app refuses), run `docker compose exec server node dist/cli/reset-password.mjs <username>`.
 - Certificates live in the `letopeiras_caddy-data` volume; Caddy renews them automatically.
 - LiveKit only keeps state in Redis and memory; restarting it drops calls in progress, and the server resyncs voice state on its own restart.
 - Changing `LIVEKIT_API_SECRET` logs everyone out of voice (old tokens become invalid) but not out of the app.

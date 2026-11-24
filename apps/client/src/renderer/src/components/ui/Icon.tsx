@@ -156,6 +156,12 @@ const paths = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  key: (
+    <>
+      <circle cx="8" cy="15" r="4.5" />
+      <path d="M11.5 11.5L20 3M16 7l3 3" />
+    </>
+  ),
   smile: (
     <>
       <circle cx="12" cy="12" r="9" />

@@ -1,14 +1,19 @@
-import type { User } from '@letopeiras/shared';
+import { useState } from 'react';
+import type { PasswordResetResponse, User } from '@letopeiras/shared';
 import { errorMessage } from '../../lib/api';
+import { formatTimestamp } from '../../lib/format';
 import { nameColor } from '../../lib/roles';
 import { useStore } from '../../lib/store';
 import { showToast } from '../../lib/toast';
 import { useSession } from '../../state/session';
 import { Avatar } from '../ui/Avatar';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { IconButton } from '../ui/controls';
 
-/** Who has which tag. Clicking a chip toggles it. */
+/** Who has which tag (clicking a chip toggles it), and password reset codes. */
 export function AdminMembers() {
   const { api, chat } = useSession();
+  const [resetting, setResetting] = useState<User | null>(null);
   const users = useStore(chat.store, (s) => s.users);
   const roles = useStore(chat.store, (s) => s.roles);
 
@@ -64,9 +69,82 @@ export function AdminMembers() {
                 );
               })}
             </div>
+            {!user.isAdmin && (
+              <IconButton
+                icon="key"
+                size={16}
+                label={`Redefinir a senha de ${user.displayName}`}
+                onClick={() => setResetting(user)}
+              />
+            )}
           </div>
         ))}
       </div>
+
+      {resetting && <PasswordResetDialog user={resetting} onClose={() => setResetting(null)} />}
     </>
+  );
+}
+
+/** Confirms, then shows the one-time code (the server keeps only its hash). */
+function PasswordResetDialog({ user, onClose }: { user: User; onClose(): void }) {
+  const { api } = useSession();
+  const [reset, setReset] = useState<PasswordResetResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const generate = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      setReset(await api.createPasswordReset(user.id));
+    } catch (err) {
+      showToast(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('Código copiado.', 'info');
+    } catch (err) {
+      showToast(`Não foi possível copiar: ${errorMessage(err)}`);
+    }
+  };
+
+  if (!reset) {
+    return (
+      <ConfirmDialog
+        title={`Redefinir a senha de ${user.displayName}`}
+        confirmLabel={busy ? 'Gerando…' : 'Gerar código'}
+        onCancel={onClose}
+        onConfirm={() => void generate()}
+      >
+        <p>
+          Você recebe um código para mandar por fora (WhatsApp, por exemplo). Com ele,{' '}
+          {user.displayName} escolhe uma senha nova na tela de login. A senha atual continua valendo
+          até o código ser usado.
+        </p>
+      </ConfirmDialog>
+    );
+  }
+  return (
+    <ConfirmDialog
+      title={`Código de ${user.displayName}`}
+      confirmLabel="Copiar código"
+      cancelLabel="Fechar"
+      onCancel={onClose}
+      onConfirm={() => void copy(reset.code)}
+    >
+      <p>
+        <code className="invite-code">{reset.code}</code>
+      </p>
+      <p>
+        Na tela de login: <strong>Esqueci minha senha</strong>. O usuário é{' '}
+        <strong>@{user.username}</strong>. O código vale uma vez, até{' '}
+        {formatTimestamp(reset.expiresAt)}, e não aparece de novo depois que você fechar.
+      </p>
+    </ConfirmDialog>
   );
 }
