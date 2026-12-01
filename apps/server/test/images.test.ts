@@ -93,7 +93,8 @@ describe('toChatImage', () => {
       .png({ compressionLevel: 9 })
       .toBuffer();
     await expect(toChatImage(bomb)).rejects.toMatchObject({ code: 'invalid_image' });
-  });
+    // Encoding the 400 MP fixture is what takes time, slow on CI runners.
+  }, 30_000);
 
   it('rejects formats outside PNG/JPEG/WebP/GIF', async () => {
     const tiff = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } })
